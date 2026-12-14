@@ -56,26 +56,7 @@ Copy-Item client/.env.example client/.env
 notepad server/.env
 ```
 
-Set `MONGODB_URI` to the Atlas connection string for your database. Set **two different random secrets** for `JWT_SECRET` and `QR_SECRET`. Generate each secret separately:
 
-```powershell
-node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-```
-
-For normal development, retain these settings:
-
-```dotenv
-NODE_ENV=development
-PORT=4000
-CAMPUS_TIMEZONE=Asia/Kolkata
-CLIENT_ORIGINS=http://localhost:5173
-APP_URL=http://localhost:5173
-COOKIE_SECURE=false
-COOKIE_SAME_SITE=lax
-STORAGE_DRIVER=local
-DEV_EMAIL_OUTBOX=true
-AI_ENABLED=false
-```
 
 There are no embedded Atlas credentials. Never put secrets in `client/.env` or any variable starting with `VITE_`.
 
@@ -130,9 +111,6 @@ Open **http://localhost:4000** and use the demo emails above with `ClassroomDemo
 3. Choose **Connect → Drivers → Node.js** and copy the Atlas-provided `mongodb+srv://` connection string.
 4. Substitute the database username and URL-encoded password. Include your database name before the query string:
 
-   ```dotenv
-   MONGODB_URI=mongodb+srv://USERNAME:ENCODED_PASSWORD@CLUSTER.mongodb.net/smartclassroom?retryWrites=true&w=majority
-   ```
 
 5. Run `npm run db:indexes` before the first production start. It creates required unique/compound indexes without dropping other indexes. Duplicate existing data must be resolved before unique indexes can be built.
 6. Start the server and check `GET /api/health`. It returns `200 {"status":"ok"}` only when Mongoose is connected. Startup fails if a database connection cannot be established.
@@ -172,22 +150,9 @@ In development only, `DEV_EMAIL_OUTBOX=true` writes email JSON files to `server/
 
 Create a Cloudinary product environment and configure:
 
-```dotenv
-STORAGE_DRIVER=cloudinary
-CLOUDINARY_CLOUD_NAME=your-cloud-name
-CLOUDINARY_API_KEY=your-api-key
-CLOUDINARY_API_SECRET=your-api-secret
-```
-
 Uploads use the server SDK with `resource_type=raw` and `type=private`. The API checks course membership or submission ownership, obtains a short-lived signed download URL, and proxies the file as an attachment. Verify private raw PDF/TXT delivery with your Cloudinary account before deployment. Account delivery restrictions can apply. See [Cloudinary media access control](https://cloudinary.com/documentation/control_access_to_media).
 
 ## Optional study assistant
-
-```dotenv
-AI_ENABLED=true
-OPENAI_API_KEY=your-server-side-key
-AI_MODEL=gpt-4.1-mini
-```
 
 Choose a model available to your API account. The server checks authorization, selects notes only from the requested course, and sends at most 18,000 characters of teacher-provided `textContent`, plus the user’s question. The request uses `store:false`. Private grades and submissions are never used. Attached PDFs/images are **not automatically extracted**; instructors can add corresponding text notes. The UI explains that authorized notes and the question go to the AI provider. Requests are rate-limited, time out, and return explicit errors when unavailable. See [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create).
 
