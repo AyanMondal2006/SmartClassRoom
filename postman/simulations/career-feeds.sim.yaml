@@ -1,0 +1,10 @@
+# The Lever handler serves a complete inventory and an interrupted second page.
+
+simulation: career-feeds
+routing: path
+mocks:
+  - name: career-lever
+    routeKey: lever
+    origin:
+      - api.lever.co
+    path: postman/mocks/lever

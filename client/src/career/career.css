@@ -1,0 +1,221 @@
+.career-area {
+  min-width: 0;
+}
+.career-area label,
+.career-chat label {
+  display: grid;
+  gap: 0.38rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.career-area input:not([type="checkbox"]),
+.career-area select,
+.career-area textarea,
+.career-chat select,
+.career-chat textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  color: inherit;
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 0.45rem;
+  font: inherit;
+}
+.career-area input[type="range"] {
+  padding: 0;
+}
+.career-area button:not(.btn),
+.career-chat button {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+.career-area button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.career-area button:not(.btn, .job-card),
+.career-chat button {
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 0.45rem;
+  padding: 0.32rem 0.65rem;
+  background: var(--surface, #fff);
+}
+.career-area .career-check,
+.career-chat .career-check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.career-grid,
+.career-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: 0.8rem;
+}
+.career-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0.65rem 0;
+}
+.career-area pre,
+.career-chat p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.career-area details {
+  margin: 0.55rem 0;
+}
+.career-area summary,
+.career-chat summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 0.35rem 0;
+}
+.career-fields details,
+.career-fields fieldset {
+  padding: 0.7rem;
+  margin: 0.6rem 0;
+  border: 1px solid var(--border, #d7e0eb);
+  border-radius: 0.5rem;
+  min-width: 0;
+}
+.career-fields details > button,
+.career-fields fieldset > div {
+  margin-top: 0.5rem;
+}
+.career-editor,
+.career-job-grid.has-detail,
+.career-guest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.career-preview-pane,
+.job-detail {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+.career-preview {
+  overflow: hidden;
+  position: relative;
+  background: white;
+  border: 1px solid #d4d9e2;
+}
+.career-preview iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  transform-origin: 0 0;
+}
+.career-editor.preview-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+.preview-only .career-edit-controls {
+  display: none;
+}
+.job-card {
+  display: grid;
+  gap: 0.22rem;
+  text-align: left;
+  width: 100%;
+  padding: 0.85rem;
+  margin: 0.5rem 0;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 0.55rem;
+  background: var(--surface, #fff);
+  overflow-wrap: anywhere;
+}
+.job-card[aria-pressed="true"] {
+  border-color: #2563eb;
+}
+.career-comment {
+  padding: 0.45rem;
+  border-left: 2px solid #cbd5e1;
+}
+.career-chat-launch {
+  position: fixed;
+  right: 1.1rem;
+  bottom: 1rem;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #1e40af;
+  color: white;
+  border: 0;
+  border-radius: 2rem;
+  padding: 0.68rem 1rem;
+}
+.career-chat {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  width: min(25rem, calc(100vw - 2rem));
+  max-height: 85dvh;
+  overflow: auto;
+  z-index: 30;
+  padding: 1rem;
+  border-radius: 0.8rem;
+  background: var(--surface, #fff);
+  color: var(--text, #142238);
+  border: 1px solid var(--border, #cbd5e1);
+  box-shadow: 0 6px 30px #0003;
+}
+.career-chat header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.career-chat-body {
+  max-height: 32vh;
+  overflow: auto;
+}
+.career-chat article {
+  border-bottom: 1px solid var(--border, #ddd);
+  padding: 0.45rem 0;
+}
+.career-guest {
+  padding: 1.2rem;
+  border: 1px solid #8192af;
+  border-radius: 1rem;
+}
+.career-guest input,
+.career-guest textarea {
+  color: #152131 !important;
+}
+@media (max-width: 850px) {
+  .career-editor,
+  .career-guest,
+  .career-job-grid.has-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .career-preview-pane {
+    position: static;
+  }
+  .career-editor:not(.preview-only) .career-preview-pane {
+    display: none;
+  }
+  .career-job-grid.has-detail > .career-listing-feed {
+    display: none;
+  }
+  .job-detail {
+    position: static;
+  }
+  .career-chat-launch {
+    font-size: 0.85rem;
+  }
+  .career-area .career-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  }
+}
+.career-guest input,
+.career-guest textarea {
+  background: #fff;
+}

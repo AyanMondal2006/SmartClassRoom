@@ -1,0 +1,558 @@
+.guide-page,
+.guide-section,
+.intake-form,
+.checkpoint-form {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.guide-page .page-heading {
+  margin-bottom: 0;
+}
+.guide-tabs,
+.guide-choices,
+.guide-chips,
+.guide-actions,
+.guide-row,
+.guide-inline,
+.guide-link,
+.guide-kicker,
+.guide-checkbox,
+.intake-side li,
+.plan-day h3,
+.guide-hint,
+.feed-details > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.guide-tabs {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  width: fit-content;
+  max-width: 100%;
+}
+.guide-tabs button {
+  padding: 9px 15px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.guide-tabs .active,
+.guide-choices button.selected,
+.topic-options button.selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.guide-page :is(button, a, summary, input, select, textarea):focus-visible,
+.home-plan a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.guide-columns,
+.guide-two,
+.track-grid,
+.topic-options,
+.intake-shell {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.week-columns {
+  grid-template-columns: minmax(0, 1.65fr) minmax(230px, 1fr);
+}
+.track-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+}
+.intake-shell {
+  grid-template-columns: minmax(210px, 0.65fr) minmax(0, 2fr);
+  align-items: stretch;
+  gap: 0;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 17px;
+  overflow: hidden;
+}
+.intake-side {
+  background: linear-gradient(155deg, #0D2430, #071319);
+  color: #EFF6FA;
+  padding: clamp(22px, 3.5vw, 46px);
+}
+.intake-side > svg {
+  color: #2DD4BF;
+}
+.intake-side h2 {
+  margin: 14px 0 24px;
+  font-size: 22px;
+  color: inherit;
+}
+.intake-side ol,
+.milestones,
+.guide-reasons {
+  padding: 0;
+  list-style: none;
+  margin: 0;
+}
+.intake-side ol {
+  display: grid;
+  gap: 14px;
+}
+.intake-side li {
+  color: #9AB4C4;
+}
+.intake-side li > span {
+  border: 1px solid #2A4D61;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 12px;
+}
+.intake-side li[aria-current] {
+  color: white;
+  font-weight: 700;
+}
+.intake-side li[aria-current] > span {
+  background: #2DD4BF;
+  border-color: #2DD4BF;
+  color: #06181F;
+}
+.intake-form {
+  padding: clamp(20px, 3.5vw, 42px);
+  align-content: start;
+}
+.intake-form > h2 {
+  font-size: 22px;
+}
+.guide-page fieldset,
+.checkpoint-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.guide-page legend,
+.checkpoint-form legend,
+.guide-field {
+  font-weight: 600;
+}
+.guide-page legend,
+.checkpoint-form legend {
+  margin-bottom: 8px;
+}
+.guide-field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+.guide-field :is(input, select, textarea) {
+  width: 100%;
+  font-weight: 400;
+}
+.guide-muted,
+.resource-pair p,
+.milestones p,
+.notebook-entry small,
+.market-item small,
+.plan-block small {
+  color: var(--muted);
+}
+.guide-choices,
+.guide-chips {
+  flex-wrap: wrap;
+}
+.guide-choices button,
+.guide-choices label,
+.topic-options button {
+  font-weight: 500;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 12px;
+}
+.guide-choices button:hover,
+.topic-options button:hover {
+  border-color: var(--accent);
+}
+.guide-choices label,
+.checkpoint-form fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+:is(.intake-form, .checkpoint-form)
+  input:is([type="checkbox"], [type="radio"]) {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.topic-options {
+  gap: 9px;
+  margin-top: 10px;
+}
+.topic-options button {
+  text-align: left;
+}
+.topic-options button span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-weight: 600;
+}
+.topic-options small,
+.milestones small {
+  display: block;
+  color: var(--muted);
+}
+.guide-choices label,
+.guide-choices button {
+  margin-top: 3px;
+}
+.guide-checkbox {
+  align-items: flex-start;
+}
+.guide-checkbox input {
+  margin-top: 3px;
+}
+.guide-actions,
+.guide-row {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.guide-actions {
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.guide-action {
+  color: var(--accent);
+}
+.guide-link,
+.home-plan a {
+  color: var(--accent);
+  width: fit-content;
+  font-weight: 650;
+  margin-top: 12px;
+  line-height: 1.4;
+}
+.guide-kicker {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.guide-hint {
+  align-items: flex-start;
+  padding: 12px 15px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.guide-reasons li {
+  position: relative;
+  padding: 8px 0 8px 17px;
+  border-bottom: 1px solid var(--border);
+}
+.guide-reasons li:last-child {
+  border-bottom: 0;
+}
+.guide-reasons li:before {
+  position: absolute;
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  border-radius: 50%;
+  top: 17px;
+  left: 0;
+}
+.plan-day {
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+.plan-day h3 {
+  color: var(--text);
+  margin-bottom: 7px;
+}
+.plan-day h3 svg {
+  color: var(--accent);
+}
+.plan-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+}
+.plan-block > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.plan-block strong,
+.market-item a,
+.notebook-entry p {
+  overflow-wrap: anywhere;
+}
+.plan-minute {
+  width: 46px;
+  flex-shrink: 0;
+  text-align: center;
+  border-radius: 7px;
+  padding: 5px 0;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 650;
+}
+.progress-detail,
+.home-progress {
+  display: grid;
+  gap: 7px;
+}
+.progress-detail strong,
+.home-progress strong {
+  font-size: 26px;
+}
+.home-progress small {
+  font-size: 14px;
+  color: var(--muted);
+}
+.guide-page progress,
+.home-plan progress {
+  height: 7px;
+  width: 100%;
+  accent-color: var(--accent);
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--border);
+}
+progress::-webkit-progress-bar {
+  background: var(--border);
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.home-plan {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--accent);
+  border-radius: 15px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 22px;
+  padding: 24px clamp(18px, 3vw, 34px);
+}
+.home-plan h2 {
+  font-size: clamp(19px, 2.2vw, 25px);
+  margin: 5px 0;
+}
+.home-plan p,
+.home-progress span {
+  color: var(--muted);
+}
+.home-plan a {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.home-progress {
+  min-width: 115px;
+}
+.milestones li {
+  display: flex;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding: 15px 0;
+}
+.milestone-dot {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.milestone-dot.completed {
+  color: var(--teal);
+}
+.milestones h3,
+.resource-pair h3,
+.notebook-entry h3 {
+  font-size: 16px;
+  margin: 4px 0;
+}
+.milestones p {
+  margin: 5px 0 9px;
+}
+.checkpoint-form fieldset label {
+  padding: 7px 0;
+}
+.resource-pair article {
+  border-top: 1px solid var(--border);
+  padding: 15px 0 4px;
+}
+.resource-pair .guide-chips {
+  margin-top: 8px;
+}
+.resource-pair p {
+  margin: 8px 0;
+}
+.market-item,
+.notebook-entry {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding: 14px 0;
+}
+.market-item a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  font-weight: 650;
+}
+.market-item a:hover,
+.guide-link:hover,
+.home-plan a:hover {
+  text-decoration: underline;
+}
+.feed-details {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--panel);
+}
+.feed-details summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.feed-details > div {
+  flex-wrap: wrap;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.feed-details span {
+  color: var(--muted);
+}
+.notebook-entry p {
+  white-space: pre-wrap;
+}
+.notebook-entry a {
+  margin-top: 0;
+}
+.guide-inline select {
+  max-width: 100%;
+}
+@media (max-width: 850px) {
+  .week-columns,
+  .guide-columns,
+  .intake-shell {
+    grid-template-columns: 1fr;
+  }
+  .intake-side {
+    padding: 20px;
+  }
+  .intake-side > svg {
+    display: none;
+  }
+  .intake-side h2 {
+    margin: 0 0 12px;
+    font-size: 17px;
+  }
+  .intake-side ol {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .intake-side li {
+    font-size: 12px;
+  }
+}
+@media (max-width: 580px) {
+  .guide-two,
+  .topic-options {
+    grid-template-columns: 1fr;
+  }
+  .guide-tabs button {
+    padding: 7px 10px;
+  }
+  .home-plan {
+    align-items: flex-start;
+  }
+  .home-progress {
+    min-width: 65px;
+  }
+  .intake-side ol {
+    gap: 8px;
+  }
+  .guide-inline {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .guide-actions .btn {
+    min-height: 40px;
+  }
+  .plan-block {
+    gap: 8px;
+  }
+}
+.track-meter {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.guide-log {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.guide-log:hover {
+  text-decoration: underline;
+}
+.guide-page .panel {
+  padding: 0 clamp(15px, 2vw, 23px) 16px;
+}
+.guide-page .panel + .panel {
+  margin-top: 0;
+}
+.guide-page .panel-heading {
+  padding: 18px 0 13px;
+}
+.guide-page .panel-heading h2 {
+  font-size: 16px;
+}
+.guide-page .panel-heading p {
+  font-size: 12px;
+}
+.guide-page .panel > .plan-day:last-child,
+.guide-page .panel > .market-item:last-child {
+  padding-bottom: 0;
+}
+
+.portal-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+.portal-links .guide-link {
+  margin: 0;
+}

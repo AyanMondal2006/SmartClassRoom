@@ -1,0 +1,14 @@
+{
+  "fields": [
+    {
+      "type": "vector",
+      "path": "values",
+      "numDimensions": 512,
+      "similarity": "cosine"
+    },
+    { "type": "filter", "path": "scope" },
+    { "type": "filter", "path": "active" },
+    { "type": "filter", "path": "model" },
+    { "type": "filter", "path": "dimensions" }
+  ]
+}

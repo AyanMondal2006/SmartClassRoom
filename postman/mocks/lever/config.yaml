@@ -1,0 +1,11 @@
+version: 1
+id: 9019fc7b-6983-41dc-80fa-891267fa2a17
+name: career-lever
+slug: career-lever
+protocol: http
+origin: api.lever.co
+port: 4500
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

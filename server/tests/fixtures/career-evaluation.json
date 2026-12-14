@@ -1,0 +1,53 @@
+{
+  "version": "synthetic-v1",
+  "parse": [
+    ["Mira Rao\nEmail: mira@example.test\nExperience\nRole: Student assistant\nEmployer: Example Lab\nDates: 2023 – 2024", "mira@example.test", "Student assistant", "Example Lab", "2023", "2024"],
+    ["Zoë Li\nzoe@example.test\nEducation\nDegree: BSc\nInstitution: North College\nDates: Sep 2022 - Jun 2026", "zoe@example.test", "BSc", "North College", "Sep 2022", "Jun 2026"],
+    ["Amal Das\namal@example.test\nProjects\nProject: Weather log\nCompany: Campus Team\nStart: July\nEnd: Present","amal@example.test","Weather log","Campus Team","July","Present"],
+    ["Émile Roy\nemail: e@example.test\nExperience\nTitle: Intern\nOrganization: Sample Clinic\nDates: 2022-06 – 2022-09","e@example.test","Intern","Sample Clinic","2022-06","2022-09"],
+    ["Anu K\nanu@example.test\nEducation\nDEGREE: Diploma\nUniversity: East Institute\nStart: 2020","anu@example.test","Diploma","East Institute","2020",""],
+    ["Noah Sun\nExperience\nROLE: Tutor\nCompany: Student Circle\nEnd: Spring 2025","","Tutor","Student Circle","","Spring 2025"],
+    ["Léa Stone\nEmail: lea@example.test\nWork experience\nRole: Volunteer\nEmployer: Local Library\nDates: May 2024 — Ongoing","lea@example.test","Volunteer","Local Library","May 2024","Ongoing"],
+    ["Priya Ray\nName: Priya Ray\nEducation\nDegree: MSc\nInstitution: School of Design","","MSc","School of Design","",""],
+    ["Arun Ghosh\r\nag@example.test\r\nProjects\r\nProject: SQL portfolio\r\nOrganization: Class group","ag@example.test","SQL portfolio","Class group","",""],
+    ["Nia Watts\nEducation\nDegree: BEng\nInstitution: West Campus\nDates: 2021 - 2025","","BEng","West Campus","2021","2025"],
+    ["François T\nft@example.test\nExperience\nTitle: Coordinator\nOrganization: Arts Society\nStart: Fall 2023\nEnd: Fall 2024","ft@example.test","Coordinator","Arts Society","Fall 2023","Fall 2024"],
+    ["Ravi K\nEmail: ravi+intern@example.test\nExperience\nRole: Research student\nEmployer: School Lab\nDates: 01/2024 – 07/2024","ravi+intern@example.test","Research student","School Lab","01/2024","07/2024"]
+  ],
+  "rewrite": [
+    ["I made a planner for 12 students","Built a planner for 12 students."],
+    ["I tested the parser","Tested the parser."],
+    ["Created a list in order to track tasks","Created a list to track tasks."],
+    ["Built 3 dashboards.","Built 3 dashboards."],
+    ["I wrote a small README","Wrote a small README."],
+    ["Assisted a designer","Assisted a designer."],
+    ["I designed a poster","Designed a poster."],
+    ["Documented a 0.4 V reading.","Documented a 0.4 V reading."]
+  ],
+  "match": [
+    ["Built a React.js page",["React","SQL"],50],
+    ["Used PostgreSQL",["PostgreSQL","JavaScript"],50],
+    ["Implemented a Postgres database",["PostgreSQL"],100],
+    ["Wrote JavaScript",["Java"],0],
+    ["Tested C++ code",["C++","C#"],50],
+    ["Used NodeJS",["Node.js"],100],
+    ["Wrote pytest cases",["Testing"],100],
+    ["Used Git and Python",["Git","Python"],100],
+    ["Built CSS layouts",[],null],
+    ["Designed an Excel report",["Excel","Python","SQL","Git"],25]
+  ],
+  "audit": [
+    ["Headline: Data student","1/5 supplied sections"],
+    ["Headline: Developer\nAbout: I build examples","2/5 supplied sections"],
+    ["Headline: Developer\nExperience: Built a demo\nSkills: SQL","3/5 supplied sections"],
+    ["Education: BSc\nSkills: Python","2/5 supplied sections"],
+    ["Headline: Student\nAbout:\nSkills: Java","2/5 supplied sections"]
+  ],
+  "redact": [
+    ["Private Name built a SQL report for private@example.test","private@example.test"],
+    ["Built a project at https://portfolio.example.test/secret","portfolio.example.test"],
+    ["Contact me at +1 212 555 0100","212"],
+    ["Private Name built a React dashboard","Private Name"],
+    ["Python prototype by @classmate","@classmate"]
+  ]
+}
