@@ -84,7 +84,7 @@ function buildCalendarMatrix(year) {
   return { weeks, monthLabels };
 }
 
-function studyHeatLevel(minutes, attendance, view) {
+export function studyHeatLevel(minutes, attendance, view, checkpoints = 0) {
   if (view === "attendance") {
     const st = attendance?.status;
     if (!st) return "att-none";
@@ -95,7 +95,7 @@ function studyHeatLevel(minutes, attendance, view) {
     return "att-none";
   }
 
-  let effective = minutes || 0;
+  let effective = minutes || (checkpoints ? 1 : 0);
   if (view === "all" && effective === 0 && (attendance?.present > 0 || attendance?.late > 0)) {
     effective = 15;
   }
@@ -382,6 +382,7 @@ export default function ActivityTracker({
                         info?.studyMinutes,
                         info?.attendance,
                         view,
+                        info?.checkpoints,
                       );
                       const attStatus = info?.attendance?.status;
                       const isSelected = selectedDay === cell.iso;
@@ -463,6 +464,7 @@ export default function ActivityTracker({
                   <i key={lvl} className={`tracker-cell ${lvl}`} />
                 ))}
                 <span>More</span>
+                <span>1–29 · 30–59 · 60–119 · 120+ min</span>
                 {view === "all" && (
                   <span className="pip-legend">
                     <b className="att-pip present" /> Present
@@ -656,7 +658,7 @@ export default function ActivityTracker({
       subtitle={
         isInstructor
           ? "Daily attendance sessions, materials and grading activity across the year"
-          : "Every study hour logged and class attended across the year — GitHub style"
+          : "Completed tasks add their minutes on the day you finish them. Longer sessions earn a deeper green."
       }
     >
       <DataState resource={resource}>{data && body}</DataState>

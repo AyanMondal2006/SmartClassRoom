@@ -28,3 +28,21 @@ describe("student workspace", () => {
     ]);
   });
 });
+
+it("rotates subjects through practice and review without exceeding the weekly budget", () => {
+  const prefs = { days: [1, 3], weeklyHours: 1, sessionMinutes: 45 };
+  const plan = scheduleTopics("DSA, Math", prefs, "2026-11-30", 3);
+  expect(plan.map((task) => task.title)).toEqual([
+    "Learn · DSA",
+    "Learn · Math",
+    "Practice · DSA",
+    "Practice · Math",
+    "Review from memory · DSA",
+    "Review from memory · Math",
+  ]);
+  expect(plan.at(-1).due).toBe("2026-12-16");
+  expect(plan.every((t) => t.minutes === 30)).toBe(true);
+  expect(() =>
+    scheduleTopics("DSA", { ...prefs, days: [] }, "2026-11-30"),
+  ).toThrow(/study day/);
+});

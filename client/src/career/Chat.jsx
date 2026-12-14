@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Bot, X } from "lucide-react";
 import { useApi } from "../lib/api";
@@ -43,7 +43,11 @@ function ChatPanel({ close }) {
     audits = useApi("/career/audits"),
     history = useApi("/career/chat/messages"),
     act = useAction();
-  const post = useRetryablePost();
+  const post = useRetryablePost(),
+    log = useRef(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [history.data]);
   return (
     <aside className="career-chat" aria-label="Career assistant">
       <header>
@@ -52,7 +56,7 @@ function ChatPanel({ close }) {
           <X size={18} />
         </button>
       </header>
-      <div className="career-chat-body">
+      <div ref={log} className="career-chat-body" aria-live="polite">
         <Resource resource={history}>
           {({ items }) =>
             [...items].reverse().map((m) => (
@@ -159,12 +163,16 @@ function ChatPanel({ close }) {
           Your question
           <textarea
             required
+            disabled={act.busy}
+            placeholder="Ask about careers, interviews or your resume…"
             maxLength={1500}
             value={question}
             onChange={(e) => setQ(e.target.value)}
           />
         </label>
-        <button disabled={act.busy}>Send question</button>
+        <button disabled={act.busy || !question.trim()}>
+          {act.busy ? "Thinking…" : "Send question"}
+        </button>
         {act.feedback}
       </form>
     </aside>
@@ -180,7 +188,7 @@ export default function Chat() {
       onClick={() => setOpen(true)}
       aria-label="Open career assistant"
     >
-      <Bot size={20} /> Assistant
+      <Bot size={20} /> Career AI
     </button>
   );
 }

@@ -46,7 +46,8 @@ export function extractDocument(bytes, ext) {
     const worker = new Worker(
       new URL("./document-parser.js", import.meta.url),
       {
-        workerData: { bytes, ext },
+        // Copy only the file bytes, independent of MongoDB's backing buffer.
+        workerData: { bytes: Uint8Array.from(bytes), ext },
         resourceLimits: { maxOldGenerationSizeMb: 192 },
         execArgv: [],
       },
@@ -56,6 +57,10 @@ export function extractDocument(bytes, ext) {
       void worker.terminate();
     }, 18000);
     worker.on("message", (msg) => {
+      // Under node --watch, dependency reports arrive on this port before
+      // the parser replies. Keep the timeout active until a result or error.
+      if (!msg?.result?.content && !msg?.error) return;
+      clearTimeout(timer);
       if (msg.error) reject(new ApiError(422, msg.error));
       else resolve(msg.result);
     });
@@ -67,12 +72,13 @@ export function extractDocument(bytes, ext) {
         ),
       ),
     );
-    worker.on("exit", (code) => {
+    worker.on("exit", () => {
       clearTimeout(timer);
-      if (code)
-        reject(
-          new ApiError(422, "Document processing stopped. Try a smaller file."),
-        );
+      // A worker can exit cleanly without delivering a result. A previously
+      // resolved/rejected promise ignores this final rejection.
+      reject(
+        new ApiError(422, "Document processing stopped. Try a smaller file."),
+      );
     });
   });
 }

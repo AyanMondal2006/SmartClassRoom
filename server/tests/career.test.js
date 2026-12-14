@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -10,8 +11,8 @@ Object.assign(process.env, {
   NODE_ENV: "test",
   JWT_SECRET: "career-test-only-session-secret-over-32",
   QR_SECRET: "career-test-only-qr-secret-over-32",
-  AI_BASE_URL:"https://api.openai.com/v1",
-  AI_MODEL:"gpt-4.1-mini",
+  AI_BASE_URL: "https://api.openai.com/v1",
+  AI_MODEL: "gpt-4.1-mini",
   AI_ENABLED: "false",
   GEMINI_API_KEY: "",
   OPENAI_API_KEY: "",
@@ -330,6 +331,242 @@ test("queued import is owner-only, idempotent, and resumes an abandoned lease", 
   );
   await write(one, "delete", "/tasks/" + t).expect(204);
   await get(one, "/tasks/" + t).expect(404);
+});
+test("job bookmarks persist across searches without replacing application progress or notes", async () => {
+  const job = await opening({
+    kind: "job",
+    title: "Frontend developer",
+    employmentType: "Full Time",
+    experience: "Entry level",
+  });
+  const route = "/jobs/" + job._id + "/application";
+  const toggle = (bookmarked) =>
+    write(one, "put", route, { bookmarked }).expect(200);
+  await toggle(true);
+  const saved = "/jobs?saved=true&type=Full-time&q=Frontend";
+  const list = (await get(one, saved).expect(200)).body.items;
+  assert.equal(list.length, 1);
+  assert.equal(list[0].bookmarked, true);
+  assert.match(list[0].preview, /React/);
+  assert.equal((await get(two, saved)).body.items.length, 0);
+  assert.equal(
+    (await get(one, "/jobs?saved=true&type=internship&q=Frontend")).body.items
+      .length,
+    0,
+  );
+  await write(one, "put", route, {
+    status: "Interviewing",
+    notes: "Prepare demo",
+  }).expect(200);
+  await toggle(true);
+  const result = (await toggle(false)).body.application;
+  assert.equal(result.status, "Interviewing");
+  assert.equal(result.notes, "Prepare demo");
+  assert.equal((await get(one, saved)).body.items.length, 0);
+  await get(one, "/jobs?type=invalid").expect(400);
+});
+test("direct ATS checks in watch mode return editable results without saving a task and flag specific gaps", async (t) => {
+  // Reproduce the worker dependency reports sent under node --watch.
+  const previous = process.env.WATCH_REPORT_DEPENDENCIES;
+  process.env.WATCH_REPORT_DEPENDENCIES = "1";
+  t.after(() => {
+    if (previous === undefined) delete process.env.WATCH_REPORT_DEPENDENCIES;
+    else process.env.WATCH_REPORT_DEPENDENCIES = previous;
+  });
+  const count = await CareerTask.countDocuments();
+  const route = uri + "/resume-analysis";
+  await request(app).post(route).expect(401);
+  const upload = (name) =>
+    one.agent
+      .post(route)
+      .set("x-csrf-token", one.csrf)
+      .attach(
+        "file",
+        fileURLToPath(new URL("./fixtures/" + name, import.meta.url)),
+      );
+  const report = (await upload("two-column.pdf").expect(200)).body;
+  assert.equal(report.document.pages, 1);
+  assert.equal(report.document.content.personal.name, "Rowan Lee");
+  assert.equal(report.analysis.score, 85);
+  assert.match(report.analysis.suggestions.join(" "), /Skills/);
+  assert.match(report.analysis.suggestions.join(" "), /impact/);
+  await upload("image-only.pdf").expect(422);
+  const improved = await write(one, "post", "/resume-analysis", {
+    text: "Mira Rao\nmira@example.test | Kolkata\nEducation\nExample College\nProjects\nBuilt a dashboard for 25 users\nTechnical skills: React, SQL",
+  }).expect(200);
+  assert.equal(improved.body.analysis.score, 100);
+  assert.equal(
+    improved.body.document.content.personal.email,
+    "mira@example.test",
+  );
+  assert.equal(await CareerTask.countDocuments(), count);
+});
+test("PDF analysis and validation still work during a history write failure", async (t) => {
+  t.mock.method(CareerTask, "create", async () => {
+    throw new Error("test storage outage");
+  });
+  const check = (name) =>
+    one.agent
+      .post(uri + "/resume-analysis")
+      .set("x-csrf-token", one.csrf)
+      .field("history", "true")
+      .attach(
+        "file",
+        fileURLToPath(new URL("./fixtures/" + name, import.meta.url)),
+      );
+  const result = await check("two-column.pdf").expect(200);
+  assert.equal(result.body.analysis.score, 85);
+  assert.equal(result.body.taskId, null);
+  await check("encrypted.pdf").expect(422);
+});
+test("Gemini resume review requires consent, matches jobs and filters invented quotes", async (t) => {
+  const { env } = await import("../src/config/env.js");
+  const previous = env.aiEnabled;
+  const oldKey = process.env.GEMINI_API_KEY;
+  t.after(() => {
+    env.aiEnabled = previous;
+    process.env.GEMINI_API_KEY = oldKey;
+  });
+  const route = "/resume-analysis/gemini";
+  const resume = "Projects\nI made a React planner.";
+  const jobDescription = "Build dashboards in React and SQL.";
+  const send = (options) =>
+    write(one, "post", route, { resume, consent: true, ...options });
+  const edit = {
+    original: "I made a React planner.",
+    suggested: "Built a planner with React.",
+    reason: "Use a direct action verb.",
+  };
+  const report = {
+    feedback: ["Explain the planner's purpose."],
+    rewrites: [edit, { ...edit, original: "Founded a company." }],
+    grammar: [],
+    skillGaps: ["Practice SQL joins."],
+    careerSteps: ["Extend the planner with a database."],
+    jobMatch: {
+      summary: "Partial fit",
+      matches: ["React planner"],
+      gaps: ["SQL"],
+    },
+  };
+  const provider = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\//);
+    assert.equal(options.headers["x-goog-api-key"], "test-gemini");
+    const body = JSON.parse(options.body);
+    const input = JSON.parse(body.contents[0].parts[0].text);
+    assert.deepEqual(input, {
+      resume,
+      jobDescription: input.jobDescription ? jobDescription : "",
+    });
+    assert.equal(
+      Boolean(body.generationConfig.responseJsonSchema.properties.jobMatch),
+      Boolean(input.jobDescription),
+    );
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(report) }] } }],
+    });
+  });
+  await request(app)
+    .post(uri + route)
+    .expect(401);
+  await send({ consent: false }).expect(400);
+  await send({ jobDescription: "x".repeat(8001) }).expect(400);
+  env.aiEnabled = true;
+  await send().expect(503);
+  assert.equal(provider.mock.callCount(), 0);
+  process.env.GEMINI_API_KEY = "test-gemini";
+  const targeted = await send({ jobDescription }).expect(200);
+  assert.deepEqual(targeted.body.review.jobMatch, report.jobMatch);
+  assert.deepEqual(targeted.body.review.rewrites, [edit]);
+  assert.equal(targeted.body.review.score, undefined);
+  const general = await send().expect(200);
+  assert.equal(general.body.review.jobMatch, undefined);
+  const upload = await one.agent
+    .post(uri + "/resume-analysis")
+    .set("x-csrf-token", one.csrf)
+    .field("history", "true")
+    .attach("file", Buffer.from(resume), "Developer.txt")
+    .expect(200);
+  const { taskId, document, analysis } = upload.body;
+  assert.ok(taskId);
+  await get(two, "/tasks/" + taskId).expect(404);
+  const savedReview = await send({
+    destination: { taskId },
+    jobDescription,
+  }).expect(200);
+  assert.equal(savedReview.body.stored, true);
+  const task = (await get(one, "/tasks/" + taskId).expect(200)).body;
+  assert.equal(task.result.document.source, resume);
+  assert.deepEqual(task.result.gemini.review.jobMatch, report.jobMatch);
+  const summary = (await get(one, "/tasks")).body.items.find(
+    (t) => t._id === taskId,
+  );
+  assert.equal(summary.result.analysis.score, analysis.score);
+  assert.equal(summary.result.document, undefined);
+  assert.equal(summary.result.gemini.review, undefined);
+  const save = () =>
+    write(one, "post", "/resumes", {
+      taskId,
+      title: "History test",
+      content: document.content,
+    }).expect(201);
+  const { _id } = (await save()).body.resume;
+  assert.equal((await save()).body.resume._id, _id);
+  const saved = (await get(one, "/resumes/" + _id)).body;
+  assert.deepEqual(saved.gemini.review.jobMatch, report.jobMatch);
+  const linked = (await get(one, "/tasks/" + taskId)).body;
+  assert.equal(linked.resume, _id);
+  assert.equal(linked.result.document, undefined);
+  await write(one, "delete", "/tasks/" + taskId).expect(204);
+  await get(one, "/resumes/" + _id).expect(200);
+  const reviewAgain = await send({
+    destination: { resumeId: _id, revision: 1 },
+  }).expect(200);
+  assert.equal(reviewAgain.body.stored, true);
+  await write(one, "patch", "/resumes/" + _id, {
+    expectedRevision: 1,
+    mutationId: randomUUID(),
+    content: blankContent(),
+  }).expect(200);
+  assert.equal((await get(one, "/resumes/" + _id)).body.gemini, undefined);
+  await write(one, "delete", "/resumes/" + _id).expect(204);
+  provider.mock.mockImplementation(async () =>
+    Response.json({
+      candidates: [
+        { content: { parts: [{ text: "private malformed response" }] } },
+      ],
+    }),
+  );
+  const error = await send().expect(502);
+  assert.doesNotMatch(error.text, /private malformed response/);
+  provider.mock.mockImplementation(async () =>
+    Response.json({}, { status: 429 }),
+  );
+  await send().expect(429);
+});
+test("queued PDF import reads a large stored buffer and clears prior errors", async () => {
+  const pdf = await readFile(
+    new URL("./fixtures/two-column.pdf", import.meta.url),
+  );
+  const upload = await one.agent
+    .post(uri + "/resume-imports")
+    .set("x-csrf-token", one.csrf)
+    .attach(
+      "file",
+      Buffer.concat([pdf, Buffer.alloc(256000, 32)]),
+      "resume.pdf",
+    )
+    .expect(202);
+  const id = upload.body.taskId;
+  await CareerTask.updateOne(
+    { _id: id },
+    { $set: { error: "previous attempt failed" } },
+  );
+  await processTask(id);
+  const task = (await get(one, "/tasks/" + id).expect(200)).body;
+  assert.equal(task.status, "completed", task.error);
+  assert.equal(task.error, undefined);
+  assert.match(task.result.source, /Rowan Lee/);
 });
 test("DOCX paragraphs import; malformed archives and mismatched files return recoverable errors", async () => {
   const z = new JSZip();

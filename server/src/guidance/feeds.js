@@ -47,7 +47,7 @@ const companyNames = {
   dlrgroup: "DLR Group",
 };
 export function feedSources(
-  value = process.env.CAREER_JOB_BOARDS ?? defaultBoards,
+  value = process.env.CAREER_JOB_BOARDS?.trim() || defaultBoards,
 ) {
   const boards = [
     ...new Set(

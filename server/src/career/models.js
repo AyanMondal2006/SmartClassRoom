@@ -10,7 +10,12 @@ const docFields = {
 };
 export const Resume = define(
   "Resume",
-  { owner: ref("User"), legacyText: String, ...docFields },
+  {
+    owner: ref("User"),
+    legacyText: String,
+    gemini: { type: json, select: false },
+    ...docFields,
+  },
   [[{ owner: 1, _id: -1 }, {}]],
 );
 export const ResumeVersion = define(
@@ -133,6 +138,7 @@ export const Application = define(
     owner: ref("User"),
     job: ref("CareerItem"),
     status: text(25),
+    bookmarked: Boolean,
     notes: text(1500, false),
     posting: json,
     appliedVersion: ref("ResumeVersion", false),

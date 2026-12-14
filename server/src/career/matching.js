@@ -158,7 +158,7 @@ export function requirementEvidence(description, skills) {
     (skill) => excerpts.get(skill) || { skill, label: "Listed", quote: null },
   );
 }
-export const fitRubric = "listed-skills-2";
+export const fitRubric = "listed-skills-3";
 export const fitTier = (score) =>
   score === null
     ? "Insufficient evidence"
@@ -166,7 +166,11 @@ export const fitTier = (score) =>
       ? "Strong match"
       : score >= 75
         ? "Good match"
-        : "Partial match";
+        : score >= 50
+          ? "Fair match"
+          : score > 0
+            ? "Low match"
+            : "No skill overlap";
 export function resumeSkillLookup(doc) {
   const rows = [
     doc.content.personal.headline,

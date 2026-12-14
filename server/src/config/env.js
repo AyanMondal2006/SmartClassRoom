@@ -33,7 +33,10 @@ export const env = {
   trustProxy: Number(process.env.TRUST_PROXY || 0),
   storage: process.env.STORAGE_DRIVER || (production ? "cloudinary" : "local"),
   aiEnabled: process.env.AI_ENABLED === "true",
-  aiBaseUrl: (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, ""),
+  aiBaseUrl: (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(
+    /\/+$/,
+    "",
+  ),
   aiModel: process.env.AI_MODEL || "gpt-4.1-mini",
 };
 if (!["lax", "strict", "none"].includes(env.sameSite))

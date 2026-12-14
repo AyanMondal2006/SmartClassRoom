@@ -1,9 +1,15 @@
 import { useState } from "react";
+import ActivityTracker from "../components/ActivityTracker";
 import { Link } from "react-router-dom";
 import { Button, DataState, PageHeader, Panel } from "../components/ui";
 import { api, useApi } from "../lib/api";
 import { entries, External, localDay, useAction } from "./common";
 const statuses = ["Pending", "In progress", "Completed"];
+function TaskSource({source, videoOnly = false}) {
+  if (/^\/learning\?watch=[\w-]{11}$/.test(source))
+    return <Link className="guide-link" to={source}>Watch lesson</Link>;
+  return !videoOnly && source ? <small>{source}</small> : null;
+}
 export function CodingLinks({ title, links }) {
   if (
     !/\b(DSA|coding|programming|algorithm\w*|data structures?|software|arrays?|leetcode|codechef)\b/i.test(
@@ -53,6 +59,7 @@ export function PersonalTimetable({ date }) {
                   <p>
                     {t.due} · {t.minutes} min · {t.status}
                   </p>
+                  <TaskSource source={t.source} videoOnly />
                   <CodingLinks
                     title={t.title + " " + t.source}
                     links={coding.data?.items[0]?.data}
@@ -87,7 +94,7 @@ export default function Tasks() {
   const sources = [
     ...new Set([
       ...(courses.data?.items || []).map((c) => c.data.title),
-      ...(guide.data?.plan.week || []).flatMap((d) =>
+      ...(guide.data?.plan?.week || []).flatMap((d) =>
         d.blocks.map((b) => b.title),
       ),
     ]),
@@ -99,7 +106,7 @@ export default function Tasks() {
         eyebrow="GOALS & TASKS"
         title="My task tracker"
         description={
-          guide.data?.profile.aspiration ||
+          guide.data?.profile?.aspiration ||
           "Plan the steps you want to take this week."
         }
       />
@@ -113,6 +120,11 @@ export default function Tasks() {
           max={rows.length || 1}
         />
       </Panel>
+      <ActivityTracker
+        compact
+        defaultView="study"
+        key={rows.map((r) => r.updatedAt).join()}
+      />
       <Panel title={edit ? "Edit task" : "Create a task"}>
         <form
           className="tool-form"
@@ -211,7 +223,7 @@ export default function Tasks() {
                     <p>
                       {t.due} · {t.minutes} min
                     </p>
-                    {t.source && <small>{t.source}</small>}
+                    <TaskSource source={t.source} />
                     <select
                       aria-label={"Status for " + t.title}
                       value={t.status}

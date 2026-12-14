@@ -1,9 +1,12 @@
-export async function readResume(file) {
+export async function readResume(file, { analysis = false, signal } = {}) {
   if (file.size > 5 * 1024 * 1024) throw new Error("Choose a file under 5 MB.");
   const ext = file.name.split(".").at(-1).toLowerCase();
   let text;
-  if (ext === "txt") text = await file.text();
-  else if (ext === "docx") {
+  if (ext === "txt") {
+    text = await file.text();
+    if (analysis && text.includes("\0"))
+      throw new Error("Choose a readable TXT file.");
+  } else if (ext === "docx") {
     const { extractRawText } = await import("mammoth/mammoth.browser");
     text = (await extractRawText({ arrayBuffer: await file.arrayBuffer() }))
       .value;
@@ -16,8 +19,13 @@ export async function readResume(file) {
       data: await file.arrayBuffer(),
       isEvalSupported: false,
     });
+    const abort = () => void loading.destroy().catch(() => {});
+    signal?.addEventListener("abort", abort, { once: true });
     try {
+      signal?.throwIfAborted();
       const doc = await loading.promise;
+      if (analysis && doc.numPages > 10)
+        throw new Error("Choose a PDF with at most 10 pages.");
       const pages = [];
       for (let i = 1; i <= Math.min(doc.numPages, 15); i++) {
         const page = await doc.getPage(i),
@@ -29,15 +37,22 @@ export async function readResume(file) {
         );
       }
       text = pages.join("\n");
+    } catch (error) {
+      if (error.name === "PasswordException")
+        throw new Error("Upload an unlocked PDF or paste the text.");
+      throw error;
     } finally {
-      await loading.destroy();
+      signal?.removeEventListener("abort", abort);
+      if (!loading.destroyed) await loading.destroy();
     }
   } else throw new Error("Choose a PDF, DOCX or TXT file.");
   if (!text?.trim())
     throw new Error(
       "No readable text found. Paste your resume text into the editor.",
     );
-  return text.trim().slice(0, 20000);
+  if (analysis && text.trim().length > 32000)
+    throw new Error("Split the document or paste up to 32,000 characters.");
+  return analysis ? text.trim() : text.trim().slice(0, 20000);
 }
 export function matchSkills(text, skills) {
   const words =

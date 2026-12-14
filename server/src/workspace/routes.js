@@ -1,4 +1,5 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import mongoose from "mongoose";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { asyncHandler as a, assert } from "../utils/errors.js";
 import { Entry, CommunityPost } from "./models.js";
 import { safeHttps } from "../guidance/validation.js";
 import { tutorRouter } from "./tutor.js";
-import { videosFor } from "./videos.js";
+import { videosFor, recommendations, discover } from "./videos.js";
 import { GuidanceProfile } from "../models/Guidance.js";
 import { legacyRead, legacyWrite } from "../career/resumes.js";
 const router = Router();
@@ -102,6 +103,7 @@ for (const [kind, schema] of Object.entries(schemas)) {
             student: req.user._id,
             kind,
             data: req.body,
+            ...(kind === "task" && req.body.status === "Completed" && {completedAt: new Date()}),
           }),
         }),
       ),
@@ -110,11 +112,20 @@ for (const [kind, schema] of Object.entries(schemas)) {
       path + "/:id",
       validate(schema),
       a(async (req, res) => {
+        const filter={ _id: req.params.id, student: req.user._id, kind };
+        const fields={data:req.body};
+        if(kind==="task") {
+          const previous=await Entry.findOne(filter).select("completedAt updatedAt data.status").lean();
+          assert(previous,404,"This task could not be found.");
+          filter.updatedAt=previous.updatedAt;
+          fields.completedAt=req.body.status!=="Completed" ? null : previous.data.status==="Completed" ? previous.completedAt || previous.updatedAt : new Date();
+        }
         const item = await Entry.findOneAndUpdate(
-          { _id: req.params.id, student: req.user._id, kind },
-          { $set: { data: req.body } },
+          filter,
+          { $set: fields },
           { new: true },
         );
+        if(kind==="task")assert(item,409,"This task changed. Refresh and try again.");
         assert(item, 404, "This item could not be found.");
         res.json({ item });
       }),
@@ -222,6 +233,102 @@ router.get(
       (profile?.interests || []).map(async (id) => [id, await videosFor(id)]),
     );
     res.json({ groups: Object.fromEntries(groups) });
+  }),
+);
+const videoKey = z.string().regex(/^[\w-]{11}$/);
+const searchInput = z.strictObject({
+  q: z.string().trim().min(1).max(120),
+  language: z.enum(["en", "hi", "bn"]).optional(),
+  level: z.enum(["beginner", "intermediate", "advanced"]).optional(),
+  page: z
+    .string()
+    .max(512)
+    .regex(/^[\w=+-]+$/)
+    .optional(),
+});
+router.get(
+  "/videos/search",
+  rateLimit({
+    windowMs: 60000,
+    limit: 15,
+    keyGenerator: (req) => String(req.user._id),
+  }),
+  a(async (req, res) => {
+    const parsed = searchInput.safeParse(req.query);
+    assert(
+      parsed.success,
+      400,
+      "Enter a topic of up to 120 characters and valid filters.",
+    );
+    res.json(await discover(parsed.data));
+  }),
+);
+router.get(
+  "/videos/library",
+  a(async (req, res) => {
+    const student = req.user._id;
+    const [profile, rows] = await Promise.all([
+      GuidanceProfile.findOne({ student }).select("interests").lean(),
+      Entry.find({ student, kind: "lesson" })
+        .select("data")
+        .sort({ updatedAt: -1 })
+        .lean(),
+    ]);
+    res.json({
+      picks: recommendations(profile?.interests || []),
+      lessons: rows.map((row) => row.data),
+    });
+  }),
+);
+const lessonInput = z.strictObject({
+  id: videoKey,
+  title: z.string().trim().min(1).max(300),
+  channel: z.string().max(180),
+  saved: z.boolean().optional(),
+  completed: z.boolean().optional(),
+  position: z.number().int().min(0).max(604800).optional(),
+  forget: z.literal(true).optional(),
+});
+router.put(
+  "/videos/library",
+  validate(lessonInput),
+  a(async (req, res) => {
+    const student = req.user._id;
+    const { id, title, channel, saved, completed, position, forget } = req.body;
+    const digest = createHash("sha256")
+      .update(student + "/lesson/" + id)
+      .digest("hex");
+    const filter = {
+      _id: new mongoose.Types.ObjectId(digest.slice(0, 24)),
+      student,
+      kind: "lesson",
+    };
+    const set = { "data.id": id, "data.title": title, "data.channel": channel };
+    if (saved !== undefined) set["data.saved"] = saved;
+    if (completed !== undefined) set["data.completed"] = completed;
+    if (position !== undefined || completed) {
+      set["data.watchedAt"] = new Date();
+      if (position !== undefined) set["data.position"] = position;
+    }
+    if (forget)
+      Object.assign(set, {
+        "data.watchedAt": null,
+        "data.position": 0,
+        "data.completed": false,
+      });
+    const row = await Entry.findOneAndUpdate(
+      filter,
+      { $set: set },
+      { upsert: true, new: true },
+    ).lean();
+    if (!row.data.saved && !row.data.watchedAt) {
+      await Entry.deleteOne({
+        ...filter,
+        "data.saved": { $ne: true },
+        "data.watchedAt": null,
+      });
+    }
+    res.json({ lesson: row.data });
   }),
 );
 router.use("/tutor", tutorRouter);

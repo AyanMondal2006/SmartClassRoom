@@ -257,3 +257,16 @@ test("time logs reduce unfinished work and today's budget while maintaining a ch
   assert.equal(plan.completed, 0);
   assert.ok(plan.minutesPlanned + 45 <= 120);
 });
+
+test("blank job board settings keep the default employers available", (t) => {
+  const previous = process.env.CAREER_JOB_BOARDS;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CAREER_JOB_BOARDS;
+    else process.env.CAREER_JOB_BOARDS = previous;
+  });
+  process.env.CAREER_JOB_BOARDS = "";
+  assert.ok(feedSources().some((s) => s.key === "gh-canonical"));
+  process.env.CAREER_JOB_BOARDS = "cloudflare";
+  assert.ok(!feedSources().some((s) => s.key === "gh-canonical"));
+  assert.ok(feedSources().some((s) => s.key === "gh-cloudflare"));
+});

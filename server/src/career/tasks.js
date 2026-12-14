@@ -14,24 +14,43 @@ import { objectId, versionOf, revision, digest } from "./resumes.js";
 import { asyncHandler as a, assert, ApiError } from "../utils/errors.js";
 import { validate } from "../middleware/validate.js";
 import { parseText, readiness } from "../../../shared/resume.js";
+import { analyzeResume } from "../../../shared/resume-analysis.js";
 import { classifyImport } from "./assistant.js";
 const day = 86400000;
 export const taskRoutes = Router(),
   guestRoutes = Router();
 const future = () => ({ $gt: new Date() });
-let guestBusy = 0;
-guestRoutes.post(
-  "/resume-check",
-  rateLimit({ limit: 8, windowMs: 600000 }),
-  documentUpload,
-  a(async (req, res) => {
-    assert(guestBusy < 2, 429, "The checker is busy. Try again shortly.");
-    guestBusy++;
+let checksRunning = 0;
+// Only authenticated requests that ask for history retain extracted text.
+function checkDocument(includeDocument) {
+  return a(async (req, res) => {
+    assert(checksRunning < 2, 429, "The checker is busy. Try again shortly.");
+    checksRunning++;
+    const remember = includeDocument && req.body?.history === "true";
+    const title =
+      req.file?.originalname
+        ?.replace(/\.[^.]+$/, "")
+        .trim()
+        .slice(0, 160) || "Pasted resume";
+    async function record(result, error) {
+      if (!remember || res.destroyed) return;
+      const task = await CareerTask.create({
+        owner: req.user._id,
+        kind: "analysis",
+        key: randomUUID(),
+        fingerprint: digest(result?.document.source || title),
+        status: error ? "failed" : "completed",
+        result: { title, ...result },
+        error,
+        expiresAt: new Date(Date.now() + day),
+      });
+      return task._id;
+    }
     try {
-      let content;
+      let document;
       if (req.file) {
         const { bytes, ext } = uploadInfo(req.file);
-        content = (await extractDocument(bytes, ext)).content;
+        document = await extractDocument(bytes, ext);
       } else {
         const text = z
           .string()
@@ -44,13 +63,44 @@ guestRoutes.post(
           422,
           "Upload a document or paste 6–32,000 characters.",
         );
-        content = parseText(text.data);
+        document = { content: parseText(text.data), source: text.data };
       }
-      res.json({ analysis: readiness(content) });
+      if (!includeDocument)
+        return res.json({ analysis: readiness(document.content) });
+      const report = { document, analysis: analyzeResume(document.content) };
+      // A history write is optional. A storage outage should not discard a
+      // successful parse or turn a useful validation error into a 500.
+      const taskId = await record(report).catch((error) => {
+        console.warn("Resume history unavailable", error.name, error.code);
+        return null;
+      });
+      res.set("Cache-Control", "no-store").json({ ...report, title, taskId });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 422)
+        await record(null, err.message).catch((error) => {
+          console.warn("Failed to record resume error", error.name, error.code);
+        });
+      throw err;
     } finally {
-      guestBusy--;
+      checksRunning--;
     }
+  });
+}
+guestRoutes.post(
+  "/resume-check",
+  rateLimit({ limit: 8, windowMs: 600000 }),
+  documentUpload,
+  checkDocument(false),
+);
+taskRoutes.post(
+  "/resume-analysis",
+  rateLimit({
+    limit: 20,
+    windowMs: 600000,
+    keyGenerator: (req) => String(req.user._id),
   }),
+  documentUpload,
+  checkDocument(true),
 );
 let dispatch, poll;
 async function submit(req, res, kind, fields, fingerprint) {
@@ -141,13 +191,13 @@ taskRoutes.get(
     const task = await CareerTask.findOne({
       _id: req.params.id,
       owner: req.user._id,
-      kind: { $in: ["import", "export"] },
+      kind: { $in: ["import", "export", "analysis"] },
       expiresAt: future(),
     })
-      .select("status kind result error revision expiresAt")
+      .select("status kind result error resume revision expiresAt")
       .lean();
     assert(task, 404, "Task unavailable or expired.");
-    res.json(task);
+    res.set("Cache-Control", "no-store").json(task);
   }),
 );
 taskRoutes.get(
@@ -155,14 +205,16 @@ taskRoutes.get(
   a(async (req, res) => {
     const items = await CareerTask.find({
       owner: req.user._id,
-      kind: { $in: ["import", "export"] },
+      kind: { $in: ["import", "export", "analysis"] },
       expiresAt: future(),
     })
-      .select("kind status error revision expiresAt createdAt result.title")
+      .select(
+        "kind status error resume revision expiresAt createdAt result.title result.analysis.score result.gemini.model",
+      )
       .sort({ _id: -1 })
       .limit(30)
       .lean();
-    res.json({ items });
+    res.set("Cache-Control", "no-store").json({ items });
   }),
 );
 taskRoutes.delete(
@@ -176,7 +228,7 @@ taskRoutes.delete(
     await CareerTask.deleteOne({
       _id: req.params.id,
       owner: req.user._id,
-      kind: { $in: ["import", "export"] },
+      kind: { $in: ["import", "export", "analysis"] },
     });
     res.sendStatus(204);
   }),
@@ -225,6 +277,7 @@ export async function processTask(id) {
   ).select("+bytes");
   if (!t) return false;
   const filter = { _id: t._id, lease, expiresAt: future() };
+  let stage = "account";
   try {
     assert(
       await User.exists({ _id: t.owner, active: true }),
@@ -233,6 +286,12 @@ export async function processTask(id) {
     );
     let result, bytes;
     if (t.kind === "import") {
+      stage = "read";
+      assert(
+        t.bytes?.length && t.payload?.ext,
+        422,
+        "Import data is missing. Upload the original file again.",
+      );
       result = await extractDocument(t.bytes, t.payload.ext);
       if (t.payload.useAi)
         try {
@@ -242,10 +301,12 @@ export async function processTask(id) {
             "AI classification was unavailable. All extracted text is available for manual review.";
         }
     } else {
+      stage = "export";
       const doc = await versionOf(t.owner, t.resume, t.revision);
       bytes = await exportPdf(doc);
       result = { revision: t.revision, title: doc.title };
     }
+    stage = "save";
     assert(
       await User.exists({ _id: t.owner, active: true }),
       404,
@@ -253,9 +314,23 @@ export async function processTask(id) {
     );
     await CareerTask.updateOne(filter, {
       $set: { status: "completed", result, ...(bytes ? { bytes } : {}) },
-      $unset: { lease: 1, payload: 1, ...(bytes ? {} : { bytes: 1 }) },
+      $unset: {
+        lease: 1,
+        leaseUntil: 1,
+        error: 1,
+        payload: 1,
+        ...(bytes ? {} : { bytes: 1 }),
+      },
     });
   } catch (e) {
+    if (!(e instanceof ApiError))
+      console.warn("Document task failed", {
+        kind: t.kind,
+        stage,
+        attempt: t.attempts,
+        type: e.name,
+        code: e.code,
+      });
     const retry = t.attempts < 3 && (!e.status || e.status >= 500);
     await CareerTask.updateOne(filter, {
       $set: {
@@ -263,7 +338,13 @@ export async function processTask(id) {
         error:
           e instanceof ApiError
             ? e.message
-            : "The document worker could not finish. Please retry.",
+            : {
+                read: "Could not read the stored file. Try Upload & analyze or paste the resume text.",
+                save: "Could not save the processed document. Retry after the database reconnects.",
+                account: "Could not verify the account. Please retry.",
+                export:
+                  "Could not generate the PDF. Retry the export or check the server’s Chrome installation.",
+              }[stage],
         nextAt: new Date(Date.now() + 2000 * t.attempts ** 2),
       },
       $unset: { lease: 1, ...(retry ? {} : { bytes: 1, payload: 1 }) },

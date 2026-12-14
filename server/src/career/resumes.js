@@ -2,6 +2,7 @@ import { Router } from "express";
 import mongoose from "mongoose";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { analyzeResume } from "../../../shared/resume-analysis.js";
 import {
   blankContent,
   defaultLayout,
@@ -222,25 +223,27 @@ resumeRoutes.get(
     };
     const [rows, pref] = await Promise.all([
       Resume.find(query)
-        .select("title revision layout.template updatedAt")
+        .select("title revision layout.template updatedAt content")
         .sort({ _id: -1 })
         .limit(limit + 1)
         .lean(),
       Preferences.findOne({ owner }).lean(),
     ]);
     res.json({
-      items: rows.slice(0, limit),
+      items: rows.slice(0, limit).map(({ content, ...row }) => ({
+        ...row,
+        score: analyzeResume(content).score,
+      })),
       next: rows.length > limit ? rows[limit - 1]._id : null,
       primary: pref?.primary || null,
     });
   }),
 );
-const createSchema = resumeSchema
-  .partial()
-  .extend({
-    sourceId: objectId.optional(),
-    sourceRevision: revision.optional(),
-  });
+const createSchema = resumeSchema.partial().extend({
+  sourceId: objectId.optional(),
+  sourceRevision: revision.optional(),
+  taskId: objectId.optional(),
+});
 resumeRoutes.post(
   "/resumes",
   validate(createSchema),
@@ -254,7 +257,20 @@ resumeRoutes.post(
           ? await versionOf(owner, b.sourceId, b.sourceRevision, session)
           : await owned(owner, b.sourceId, session)
         : null;
-      return insert(
+      const task =
+        b.taskId &&
+        (await CareerTask.findOne({
+          owner,
+          _id: b.taskId,
+          kind: { $in: ["import", "analysis"] },
+          status: "completed",
+          expiresAt: { $gt: new Date() },
+        })
+          .session(session)
+          .lean());
+      // An expired task must not prevent saving a draft still open in the browser.
+      if (task?.resume) return owned(owner, task.resume, session);
+      const doc = await insert(
         owner,
         {
           title:
@@ -264,9 +280,31 @@ resumeRoutes.post(
               : "Untitled resume"),
           content: b.content || source?.content || blankContent(),
           layout: b.layout || source?.layout || defaultLayout(),
+          ...(task?.result?.gemini &&
+          b.content &&
+          digest(task.result.document.content) === digest(b.content)
+            ? { gemini: { ...task.result.gemini, hash: digest(b.content) } }
+            : {}),
         },
         session,
       );
+      if (task) {
+        await CareerTask.updateOne(
+          { _id: task._id, owner },
+          {
+            $set: {
+              resume: doc._id,
+              revision: 1,
+              result: {
+                title: doc.title,
+                analysis: { score: analyzeResume(doc.content).score },
+              },
+            },
+          },
+          { session },
+        );
+      }
+      return doc;
     });
     res.status(201).json({ resume: result });
   }),
@@ -274,7 +312,11 @@ resumeRoutes.post(
 resumeRoutes.get(
   "/resumes/:id",
   a(async (req, res) => {
-    const doc = await owned(req.user._id, req.params.id);
+    const row = await Resume.findOne({ owner: req.user._id, _id: req.params.id })
+      .select("+gemini")
+      .lean();
+    assert(row, 404, "Resume unavailable.");
+    const { gemini, ...doc } = row;
     const role =
       (
         await GuidanceProfile.findOne({ student: req.user._id })
@@ -300,7 +342,11 @@ resumeRoutes.get(
           { upsert: true, session },
         );
       });
-    res.json({ resume: doc, analysis });
+    res.set("Cache-Control", "no-store").json({
+      resume: doc,
+      analysis,
+      ...(gemini?.hash === digest(doc.content) && { gemini }),
+    });
   }),
 );
 resumeRoutes.patch(

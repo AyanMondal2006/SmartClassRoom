@@ -18,12 +18,14 @@ export function createApp() {
   app.set("trust proxy", env.trustProxy);
   app.use(
     helmet({
+      referrerPolicy: { policy: "strict-origin-when-cross-origin" },
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'"],
+          scriptSrc: ["'self'", "https://www.youtube.com"],
+          frameSrc: ["'self'", "https://www.youtube.com", "https://www.youtube-nocookie.com"],
           styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", "data:"],
+          imgSrc: ["'self'", "data:", "https://i.ytimg.com"],
           connectSrc: ["'self'", ...env.origins],
           fontSrc: ["'self'", "data:"],
           objectSrc: ["'none'"],
@@ -60,6 +62,9 @@ export function createApp() {
     next();
   });
   app.use("/api/workspace/tutor", express.json({ limit: "2mb" }));
+  app.use("/api/career/resume-analysis/gemini", express.json({ limit: "256kb" }));
+  // The resume schema allows 80,000 characters, including multi-byte text.
+  app.use("/api/career/resumes", express.json({ limit: "256kb" }));
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
   app.use(

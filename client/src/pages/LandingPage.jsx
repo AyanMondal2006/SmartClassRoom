@@ -23,7 +23,7 @@ import {
 import { Brand } from "../components/Layout";
 import { DeepCosmosCanvas, OrbitalSphereCanvas } from "../components/TechArtworks";
 import ActivityTracker from "../components/ActivityTracker";
-import GuestCheck from "../career/GuestCheck";
+import ResumeFeatures from "../career/ResumeFeatures";
 
 function buildPreviewActivity(year = 2026) {
   const days = {};
@@ -266,7 +266,7 @@ export default function LandingPage() {
 
           <div className="nx-hero-ctas">
             <Link to="/dashboard/resumes" className="btn nx-primary-btn lg">Build my resume</Link>
-            <a href="#resume-check" className="btn nx-ghost-btn lg">Free resume check</a>
+            <a href="#resume-check" className="btn nx-ghost-btn lg">Explore resume analysis</a>
             <Link to="/register" className="btn nx-primary-btn lg">
               Create student account <ArrowRight size={17} />
             </Link>
@@ -350,7 +350,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <GuestCheck/>
+      <ResumeFeatures />
       {/* Modern Bento Feature Grid */}
       <section className="nx-section" id="features">
         <div className="nx-section-head">

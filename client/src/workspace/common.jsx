@@ -4,7 +4,13 @@ import { ErrorBox } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 export const entries = (kind) => "/workspace/entries/" + kind;
 export const ask = async (values) =>
-  (await api.post("/workspace/tutor", values)).data;
+  (
+    await api.post(
+      "/workspace/tutor",
+      values,
+      values.mode === "video" ? { timeout: 75000 } : undefined,
+    )
+  ).data;
 export function useAction() {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),

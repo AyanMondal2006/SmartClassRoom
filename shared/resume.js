@@ -148,6 +148,17 @@ const headings = new Map(
 );
 for (const [s, k] of [
   ["work experience", "experience"],
+  ["professional experience", "experience"],
+  ["internships", "experience"],
+  ["internship experience", "experience"],
+  ["academic qualifications", "education"],
+  ["education details", "education"],
+  ["personal projects", "projects"],
+  ["selected projects", "projects"],
+  ["skills and tools", "skills"],
+  ["technical expertise", "skills"],
+  ["objective", "summary"],
+  ["career objective", "summary"],
   ["technical skills", "skills"],
   ["professional summary", "summary"],
   ["academic projects", "projects"],
@@ -161,10 +172,21 @@ export function parseText(source) {
   let current,
     active,
     lines = source
-      .replace(/\r/g, "")
+      .replace(/\r\n?/g, "\n")
       .split("\n")
       .map((s) => s.trim())
+      .flatMap((line) => {
+        const colon = line.indexOf(":");
+        if (
+          colon > 0 &&
+          headings.has(line.slice(0, colon).trim().toLowerCase())
+        )
+          return [line.slice(0, colon).trim(), line.slice(colon + 1).trim()];
+        return [line];
+      })
       .filter(Boolean);
+  if (/^(resume|curriculum vitae|cv)$/i.test(lines[0]))
+    unknown.push(lines.shift());
   const first = lines[0] || "";
   if (
     /^[\p{L}\p{M}][\p{L}\p{M} .'’-]{1,100}$/u.test(first) &&
@@ -180,6 +202,22 @@ export function parseText(source) {
         content.sections.push(current);
       }
       active = null;
+    } else if (
+      !current &&
+      !content.personal.email &&
+      line.includes("@") &&
+      !/^https?:\/\//i.test(line)
+    ) {
+      const address = line.match(/[\w.+%-]+@[\w.-]+\.[a-z]{2,}/i)?.[0];
+      if (!address || address.length > 240) unknown.push(line);
+      else {
+        content.personal.email = address;
+        const rest = line
+          .replace(address, "")
+          .replace(/^e-?mail\s*:\s*/i, "")
+          .replace(/^[\s|•,;]+|[\s|•,;]+$/g, "");
+        if (rest) unknown.push(rest);
+      }
     } else if (
       !current &&
       /^(?:email|phone|location|headline|name)\s*:/i.test(line)
@@ -201,12 +239,6 @@ export function parseText(source) {
       content.personal.links.length < 12
     ) {
       content.personal.links.push({ label: "", url: line });
-    } else if (
-      !current &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(line) &&
-      !content.personal.email
-    ) {
-      content.personal.email = line;
     } else if (current && line.length <= 4000) {
       const named = line.match(
         /^(role|title|project|degree|employer|company|organization|institution|university|location|start|end|url|dates)\s*:\s*(.+)$/i,

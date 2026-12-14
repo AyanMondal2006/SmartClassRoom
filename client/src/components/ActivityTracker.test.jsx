@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { UIProvider } from "../context/UI";
-import ActivityTracker from "./ActivityTracker";
+import ActivityTracker, {studyHeatLevel} from "./ActivityTracker";
 import LandingPage from "../pages/LandingPage";
 import AuthPage from "../pages/AuthPages";
 import { AuthProvider } from "../context/Auth";
@@ -102,6 +102,11 @@ describe("ActivityTracker and LandingPage", () => {
       screen.getByRole("heading", { name: /Your Campus, Engineered Like/ }),
     ).toBeInTheDocument();
 
+    expect(screen.getByText("Readiness score")).toBeInTheDocument();
+    expect(screen.getByText("Job skill match")).toBeInTheDocument();
+    expect(screen.getByText("Bullet point feedback")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Resume file")).not.toBeInTheDocument();
+    expect(screen.queryByText("Example bullet review")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Systems & Full-Stack" }));
     expect(screen.getByText(/CS201 · Distributed Systems/)).toBeInTheDocument();
 
@@ -142,4 +147,9 @@ describe("ActivityTracker and LandingPage", () => {
       screen.getByRole("heading", { name: /Welcome back\./ }),
     ).toBeInTheDocument();
   });
+});
+
+it("uses four increasing shades and gives completed checkpoints a green day",()=>{
+  expect([0,1,29,30,60,120].map(m=>studyHeatLevel(m,null,"study"))).toEqual(["lvl-0","lvl-1","lvl-1","lvl-2","lvl-3","lvl-4"]);
+  expect(studyHeatLevel(0,null,"study",1)).toBe("lvl-1");
 });

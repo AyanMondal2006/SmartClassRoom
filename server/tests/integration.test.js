@@ -6,7 +6,13 @@ import mongoose from "mongoose";
 import bcrypt from "bcrypt";
 import crypto from "node:crypto";
 process.env.NODE_ENV = "test";
-Object.assign(process.env,{AI_ENABLED:"false", OPENAI_API_KEY:"", GEMINI_API_KEY:"",AI_BASE_URL:"https://api.groq.com/openai/v1",AI_MODEL:"openai/gpt-oss-20b"});
+Object.assign(process.env, {
+  AI_ENABLED: "false",
+  OPENAI_API_KEY: "",
+  GEMINI_API_KEY: "",
+  AI_BASE_URL: "https://api.groq.com/openai/v1",
+  AI_MODEL: "openai/gpt-oss-20b",
+});
 process.env.JWT_SECRET = "test-jwt-secret-with-more-than-32-characters";
 process.env.QR_SECRET = "test-qr-secret-with-more-than-32-characters";
 process.env.STORAGE_DRIVER = "local";
@@ -486,6 +492,11 @@ test("student tools persist private entries and support shared posts", async () 
     ...task,
     status: "Completed",
   }).expect(200);
+  const activity = (
+    await student.agent.get("/api/analytics/activity").expect(200)
+  ).body;
+  assert.equal(activity.days[activity.today].tasksCompleted, 1);
+  assert.equal(activity.days[activity.today].studyMinutes, 25);
   await write(student, "put", base + "/entries/coding", {
     leetcode: "https://leetcode.com/u/student",
     codechef: "",
@@ -871,4 +882,330 @@ test("activity endpoint aggregates study logs, tasks and attendance by year with
     "delete",
     `/api/analytics/study-log/${logRes.body.log._id}`,
   ).expect(204);
+});
+
+test("Groq handles general and course chat, mentor, public captions and strict career answers", async (t) => {
+  const { env } = await import("../src/config/env.js");
+  env.aiEnabled = true;
+  process.env.OPENAI_API_KEY = "gsk_fixture";
+  t.after(() => {
+    env.aiEnabled = false;
+    process.env.OPENAI_API_KEY = "";
+  });
+  const requests = [];
+  const transcript =
+    "Dynamic programming stores intermediate results for reuse.";
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    if (String(url).startsWith("https://www.youtube.com/youtubei/"))
+      return Response.json({
+        captions: {
+          playerCaptionsTracklistRenderer: {
+            captionTracks: [
+              {
+                baseUrl: "https://www.youtube.com/api/timedtext",
+                languageCode: "en",
+              },
+            ],
+          },
+        },
+      });
+    if (String(url) === "https://www.youtube.com/api/timedtext")
+      return new Response(
+        '<transcript><text start="0" dur="2">' +
+          transcript +
+          "</text></transcript>",
+      );
+    assert.equal(url, "https://api.groq.com/openai/v1/chat/completions");
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, "openai/gpt-oss-20b");
+    requests.push(body);
+    const content = body.response_format
+      ? JSON.stringify({ answer: "Career help", sources: [] })
+      : "Study help";
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+  const ask = (body) => write(student, "post", "/api/ai/ask", body);
+  const first = (
+    await ask({ question: "Can we discuss DSA?", course: "" }).expect(200)
+  ).body;
+  assert.equal(first.answer, "Study help");
+  assert.deepEqual(JSON.parse(requests[0].messages[1].content).notes, []);
+  const threadId = first.threadId;
+  await ask({
+    threadId,
+    question: "Can you give an example?",
+    style: "Brief",
+  }).expect(200);
+  assert.equal(
+    JSON.parse(requests[1].messages[1].content).history[0].answer,
+    "Study help",
+  );
+  const path = "/api/ai/chats/" + threadId;
+  assert.equal(
+    (await student.agent.get(path).expect(200)).body.item.data.turns.length,
+    2,
+  );
+  assert.equal(
+    (await student.agent.get("/api/ai/chats").expect(200)).body.items[0]._id,
+    threadId,
+  );
+  await outsider.agent.get(path).expect(404);
+  await write(outsider, "delete", path).expect(404);
+  await ask({ course: course._id, threadId, question: "Change course" }).expect(
+    409,
+  );
+  await ask({ course: course2._id, question: "Restricted" }).expect(403);
+  await ask({ course: course._id, question: "Gates?" }).expect(200);
+  assert.equal(
+    JSON.parse(requests.at(-1).messages[1].content).course,
+    "Digital Systems",
+  );
+  await write(student, "delete", path).expect(204);
+  await student.agent.get(path).expect(404);
+  const tutor = (body) => write(student, "post", "/api/workspace/tutor", body);
+  assert.equal(
+    (await tutor({ mode: "mentor", text: "Teach me DSA" }).expect(200)).body
+      .answer,
+    "Study help",
+  );
+  await tutor({ mode: "outline", text: "Calculus" }).expect(200);
+  await tutor({ mode: "video", url: "https://example.org/watch" }).expect(422);
+  await tutor({ mode: "video", url: "https://youtu.be/abcDEF12345" }).expect(
+    200,
+  );
+  assert.equal(
+    JSON.parse(requests.at(-1).messages[1].content).content,
+    transcript,
+  );
+  await tutor({ mode: "video", text: transcript }).expect(200);
+  const career = await write(student, "post", "/api/career/chat/messages", {
+    question: "What do you do?",
+  }).expect(200);
+  assert.equal(career.body.answer, "Career help");
+  assert.equal(requests.at(-1).response_format.json_schema.strict, true);
+  globalThis.fetch.mock.mockImplementation(
+    async () => new Response("private provider details", { status: 401 }),
+  );
+  const error = (await tutor({ mode: "mentor", text: "Hello" }).expect(503))
+    .body.error;
+  assert.match(error.message, /Groq rejected the API key/);
+  assert.doesNotMatch(error.message, /private provider details/);
+});
+
+test("Gemini summarizes YouTube directly and reports model or quota failures safely", async (t) => {
+  process.env.GEMINI_API_KEY = "fixture-key";
+  t.after(() => {
+    process.env.GEMINI_API_KEY = "";
+  });
+  const generate = () =>
+    write(student, "post", "/api/workspace/tutor", {
+      mode: "video",
+      url: "https://youtu.be/abcDEF12345",
+    });
+  const fetchMock = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\//);
+    const body = JSON.parse(options.body);
+    assert.equal(
+      body.contents[0].parts[0].fileData.fileUri,
+      "https://www.youtube.com/watch?v=abcDEF12345",
+    );
+    assert.equal(body.generationConfig?.responseMimeType, undefined);
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: "A short summary." }] } }],
+    });
+  });
+  const result = await generate().expect(200);
+  assert.equal(result.body.answer, "A short summary.");
+  for (const [status, expected, reason] of [
+    [404, 503, /GEMINI_MODEL/],
+    [429, 429, /quota/],
+    [400, 503, /API key/],
+  ]) {
+    fetchMock.mock.mockImplementation(async () =>
+      Response.json(
+        {
+          error: {
+            message: "sensitive upstream text",
+            details: status === 400 ? [{ reason: "API_KEY_INVALID" }] : [],
+          },
+        },
+        { status },
+      ),
+    );
+    const response = await generate().expect(expected);
+    assert.match(response.body.error.message, reason);
+    assert.doesNotMatch(response.body.error.message, /sensitive upstream text/);
+  }
+});
+
+test("mentor chats isolate follow-ups and preserve old questions until deleted", async (t) => {
+  const { Entry } = await import("../src/workspace/models.js");
+  process.env.GEMINI_API_KEY = "fixture";
+  t.after(() => {
+    process.env.GEMINI_API_KEY = "";
+  });
+  const chats = "/api/workspace/tutor/chats";
+  const ask = (text, extra = {}) =>
+    write(student, "post", "/api/workspace/tutor", {
+      mode: "mentor",
+      text,
+      ...extra,
+    });
+  const contexts = [];
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    const input = JSON.parse(
+      JSON.parse(options.body).contents[0].parts[0].text,
+    );
+    contexts.push(input.context);
+    return Response.json({
+      candidates: [
+        { content: { parts: [{ text: "Answer for " + input.content }] } },
+      ],
+    });
+  });
+  const old = await Entry.create({
+    student: studentId,
+    kind: "mentor",
+    data: { question: "Old topic", answer: "Old answer", source: "AI" },
+  });
+  const legacy = String(old._id);
+  const first = (
+    await ask("Arrays", { notes: "Array notes", style: "Brief" }).expect(200)
+  ).body;
+  assert.equal(contexts[0].attachedNotes, "Array notes");
+  assert.equal(contexts[0].style, "Brief");
+  const second = (await ask("Circuits", { course: course._id }).expect(200))
+    .body;
+  assert.equal(contexts[1].course, "Digital Systems");
+  assert.deepEqual(contexts[1].history, []);
+  assert.notEqual(first.threadId, second.threadId);
+  const path = chats + "/" + first.threadId;
+  await ask("Example?", { threadId: first.threadId }).expect(200);
+  assert.deepEqual(contexts[2].history, [
+    { question: "Arrays", answer: "Answer for Arrays" },
+  ]);
+  assert.equal(
+    (await student.agent.get(path).expect(200)).body.item.data.turns.length,
+    2,
+  );
+  await ask("Switch", { threadId: first.threadId, course: course._id }).expect(
+    409,
+  );
+  await student.agent.get("/api/ai/chats/" + first.threadId).expect(404);
+  await outsider.agent.get(path).expect(404);
+  await write(outsider, "delete", path).expect(404);
+  await write(outsider, "post", "/api/workspace/tutor", {
+    mode: "mentor",
+    text: "Continue",
+    threadId: first.threadId,
+  }).expect(404);
+  const list = (await student.agent.get(chats).expect(200)).body.items;
+  assert(list.some((i) => i._id === legacy && i.data.title === "Old topic"));
+  assert(!JSON.stringify(list).includes("Old answer"));
+  await ask("Continue", { threadId: legacy }).expect(200);
+  assert.equal(contexts.at(-1).history[0].answer, "Old answer");
+  assert.equal(
+    (await student.agent.get(chats + "/" + legacy).expect(200)).body.item.data
+      .turns.length,
+    2,
+  );
+  await write(student, "delete", path).expect(204);
+  await student.agent.get(path).expect(404);
+  await student.agent.get(chats + "/" + second.threadId).expect(200);
+  await write(student, "delete", chats + "/" + legacy).expect(204);
+  assert.equal(await Entry.countDocuments({ _id: legacy }), 0);
+});
+
+test("video library caches topic pages and keeps student progress private", async (t) => {
+  const previous = process.env.YOUTUBE_API_KEY;
+  process.env.YOUTUBE_API_KEY = "fixture";
+  t.after(() => {
+    if (previous === undefined) delete process.env.YOUTUBE_API_KEY;
+    else process.env.YOUTUBE_API_KEY = previous;
+  });
+  const clip = { id: "abcdefghijk", title: "Logic gates", channel: "Circuits" };
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    calls++;
+    assert.equal(opts.headers["X-Goog-Api-Key"], "fixture");
+    if (url.pathname.endsWith("/search")) {
+      assert.equal(url.searchParams.get("q"), "digital electronics beginner");
+      assert.equal(url.searchParams.get("relevanceLanguage"), "hi");
+      return Response.json({
+        items: [{ id: { videoId: clip.id } }],
+        nextPageToken: "next",
+      });
+    }
+    return Response.json({
+      items: [
+        {
+          id: clip.id,
+          snippet: { title: clip.title, channelTitle: clip.channel },
+          contentDetails: { duration: "PT20M" },
+        },
+      ],
+    });
+  });
+  const search =
+    "/api/workspace/videos/search?q=Digital%20Electronics&language=hi&level=beginner";
+  await student.agent.get(search + "&level=invalid").expect(400);
+  const first = await student.agent.get(search).expect(200);
+  assert.equal(first.body.items[0].duration, "PT20M");
+  assert.equal(first.body.next, "next");
+  await outsider.agent.get(search).expect(200);
+  assert.equal(calls, 2);
+  await student.agent.get(search + "&page=next").expect(200);
+  assert.equal(calls, 3);
+  const cache = mongoose.model("VideoCache");
+  const counter = await cache.findOne({ _id: /^search-/ });
+  assert.ok(counter.calls >= 2);
+  await cache.updateOne({ _id: counter._id }, { $set: { calls: 100 } });
+  t.after(() =>
+    cache.updateOne({ _id: counter._id }, { $set: { calls: counter.calls } }),
+  );
+  await student.agent.get(search + "&page=other").expect(429);
+  await student.agent.get(search).expect(200);
+  assert.equal(calls, 3);
+  const path = "/api/workspace/videos/library";
+  await write(student, "put", path, { ...clip, saved: true }).expect(200);
+  await write(student, "put", path, { ...clip, position: 102 }).expect(200);
+  const list = await student.agent.get(path).expect(200);
+  assert.ok(list.body.picks.length > 1);
+  assert.equal(list.body.lessons[0].saved, true);
+  assert.equal(list.body.lessons[0].position, 102);
+  assert.equal((await outsider.agent.get(path)).body.lessons.length, 0);
+  await write(student, "put", path, { ...clip, completed: true }).expect(200);
+  await write(student, "put", path, { ...clip, forget: true }).expect(200);
+  const saved = (await student.agent.get(path)).body.lessons[0];
+  assert.ok(saved.saved && !saved.watchedAt && !saved.completed);
+  await write(student, "put", path, { ...clip, saved: false }).expect(200);
+  assert.equal((await student.agent.get(path)).body.lessons.length, 0);
+});
+test("video library quiz checks provider output before returning questions", async (t) => {
+  const prev = process.env.GEMINI_API_KEY;
+  process.env.GEMINI_API_KEY = "fixture";
+  t.after(() => {
+    process.env.GEMINI_API_KEY = prev;
+  });
+  const questions = [1, 2, 3].map((i) => ({
+    question: "Question " + i,
+    options: ["A", "B", "C", "D"],
+    answer: 2,
+    explanation: "Reason",
+  }));
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      candidates: [
+        { content: { parts: [{ text: JSON.stringify({ questions }) }] } },
+      ],
+    }),
+  );
+  const quiz = () =>
+    write(student, "post", "/api/workspace/tutor", {
+      mode: "quiz",
+      text: "Lesson summary",
+    });
+  assert.deepEqual((await quiz().expect(200)).body.questions, questions);
+  questions[0].answer = 4;
+  await quiz().expect(502);
 });

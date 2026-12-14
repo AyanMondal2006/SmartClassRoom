@@ -1,0 +1,270 @@
+.video-hub,
+.video-section,
+.lesson-main,
+.lesson-panel,
+.lesson-tools,
+.video-search {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  align-content: start;
+}
+.video-hub {
+  gap: 24px;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.video-hub > .btn {
+  justify-self: center;
+}
+.video-hub small,
+.lesson-tools p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.video-actions,
+.video-views,
+.video-actions button,
+.video-actions a,
+.video-views button,
+.video-cover span,
+.roadmap-video span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.video-actions,
+.video-views {
+  flex-wrap: wrap;
+}
+.video-views {
+  border-bottom: 1px solid var(--border);
+  gap: 16px;
+}
+.video-views button {
+  padding: 4px 0 11px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.video-views button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.video-actions button,
+.video-actions a:not(.guide-link) {
+  font-weight: 600;
+  font-size: 0.82rem;
+  padding: 7px 13px;
+  border-radius: 24px;
+  color: var(--text);
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.video-actions :is(button, a):hover,
+.video-actions button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.video-search,
+.lesson-panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: clamp(14px, 2vw, 24px);
+  border-radius: 18px;
+}
+.video-search {
+  background:
+    linear-gradient(115deg, var(--accent-soft), transparent 70%), var(--panel);
+}
+.video-search form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  gap: 10px;
+}
+.video-search label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.video-search label svg {
+  position: absolute;
+  left: 15px;
+  color: var(--muted);
+}
+.video-search :is(input, select),
+.lesson-tools :is(textarea, input[type="number"]) {
+  min-width: 0;
+  padding: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: inherit;
+  width: 100%;
+}
+.video-search input {
+  padding-left: 44px;
+  height: 100%;
+}
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr));
+  gap: 24px 18px;
+}
+.video-card {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.video-open,
+.roadmap-video {
+  display: block;
+  color: var(--text);
+}
+.video-cover,
+.roadmap-video {
+  position: relative;
+}
+.video-cover,
+.roadmap-video img {
+  display: block;
+  overflow: hidden;
+  border-radius: 14px;
+  aspect-ratio: 16/9;
+  width: 100%;
+  background: var(--border);
+  object-fit: cover;
+}
+.video-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.video-cover span,
+.roadmap-video span {
+  position: absolute;
+  background: rgba(5, 10, 18, 0.88);
+  padding: 4px 8px;
+  color: white;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 6px;
+  right: 9px;
+  bottom: 9px;
+}
+.roadmap-video span {
+  top: 12px;
+  bottom: auto;
+}
+.roadmap-video h3,
+.video-open h3 {
+  line-height: 1.4;
+  font-size: 1rem;
+  margin: 12px 0 0;
+}
+.video-open:hover h3,
+.roadmap-video:hover h3 {
+  color: var(--accent);
+}
+.video-card .video-bookmark {
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: white;
+  background: rgba(5, 10, 18, 0.88);
+}
+.video-card .video-bookmark[aria-pressed="true"] {
+  color: #4aebd1;
+}
+.lesson-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(375px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.lesson-player {
+  aspect-ratio: 16/9;
+  min-height: 200px;
+  background: black;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.lesson-player iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+.lesson-panel {
+  max-height: 78vh;
+  overflow: auto;
+}
+.lesson-tools[hidden] {
+  display: none;
+}
+.lesson-tools summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.lesson-tools fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.lesson-tools .lesson-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.lesson-choice input {
+  width: auto;
+  accent-color: var(--accent);
+}
+@container (max-width:900px) {
+  .lesson-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lesson-panel {
+    max-height: none;
+  }
+  .video-search form {
+    grid-template-columns: 1fr 1fr auto;
+  }
+  .video-search label {
+    grid-column: 1/-1;
+  }
+}
+@container (max-width:560px) {
+  .video-search form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .video-search .btn {
+    grid-column: 1/-1;
+  }
+  .video-search select {
+    padding: 10px 6px;
+    font-size: 0.85rem;
+  }
+  .video-views {
+    gap: 10px;
+  }
+  .video-views button {
+    font-size: 0.8rem;
+    gap: 4px;
+  }
+  .video-views svg {
+    display: none;
+  }
+}

@@ -222,6 +222,7 @@ get(
   "/settings",
   a(async (req, res) =>
     res.json({
+      mentorEnabled: Boolean(process.env.GEMINI_API_KEY || (env.aiEnabled && process.env.OPENAI_API_KEY)),
       aiEnabled: env.aiEnabled && Boolean(process.env.OPENAI_API_KEY),
       storage: env.storage,
       uploadLimitMB: 10,

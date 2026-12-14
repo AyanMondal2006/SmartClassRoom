@@ -74,11 +74,25 @@ try {
     url: "https://example.test/intern",
     topics: ["software"],
     description: "Build projects using React and SQL.",
+    location: "Kolkata, India",
+    workMode: "Hybrid",
     skills: ["React", "SQL"],
     active: true,
     firstSeenAt: new Date(),
     lastSeenAt: new Date(),
   });
+  for (const [index, [publisher, title, skills, location, description]] of [
+    ["Northwind Labs", "Junior web developer", ["React"], "Bengaluru, India", "Build accessible interfaces for our data visualization tools in React."],
+    ["Atlas Studio", "Product designer", ["Figma", "Sketch"], "Mumbai, India", "Prototype workflows and test designs with customers."],
+    ["Coastal Systems", "Graduate software engineer", [], "Pune, India", "Work on software for clean energy projects with a team of experienced developers."],
+  ].entries()) {
+    await CareerItem.create({
+      publisher, title, skills, location, description, kind: "job", source:"gh-browser",
+      externalId:"extra-"+index, url:"https://example.test/extra-"+index,
+      employmentType:"Full-time", experience:"Entry level", active:true,
+      firstSeenAt:new Date(Date.now()-3600000*(index+1)),lastSeenAt:new Date(),
+    });
+  }
   stopWorkers = await startDocumentWorker();
   server = createApp().listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -165,16 +179,232 @@ try {
     await handle.asElement().select(value);
   }
   await go("/");
-  await text("Check your resume");
-  await field("Or paste resume text", "Mira Rao\nProjects\nBuilt a planner.");
-  await click("Check my resume");
-  await text("Document readiness");
+  await text("Readiness score");
+  await text("Job skill match");
+  await text("Bullet point feedback");
   await go("/dashboard/resumes");
   await page.waitForSelector('input[type="email"]');
   await page.type('input[type="email"]', users[0].email);
   await page.type('input[type="password"]', pass);
   await page.click('button[type="submit"]');
   await text("My resumes");
+  // Exercise the student workflow without sending test activity to providers.
+  const realFetch = globalThis.fetch;
+  const mockPlayer = (req) => {
+    const url = new URL(req.url());
+    if (url.hostname === "www.youtube.com")
+      return req.respond({
+        contentType: "application/javascript",
+        body: `window.YT = {PlayerState:{PLAYING:1,ENDED:0},Player:class {
+          constructor(frame,{events}){setTimeout(()=>events.onStateChange({data:1}),10)}
+          getCurrentTime(){return 75}
+          destroy(){}
+        }}; window.onYouTubeIframeAPIReady();`,
+      });
+    if (
+      url.hostname === "www.youtube-nocookie.com" ||
+      url.hostname === "i.ytimg.com"
+    )
+      return req.respond({ status: 200, body: "" });
+    return req.continue();
+  };
+  await page.setRequestInterception(true);
+  page.on("request", mockPlayer);
+  try {
+    process.env.YOUTUBE_API_KEY = process.env.GEMINI_API_KEY = "browser-fixture";
+    globalThis.fetch = async (url, options) => {
+      const target = new URL(url);
+      if (target.hostname === "www.googleapis.com") {
+        const id = "abcdefghijk";
+        return Response.json({
+          items: [
+            target.pathname.endsWith("/search")
+              ? { id: { videoId: id } }
+              : {
+                  id,
+                  snippet: {
+                    title: "Understanding logic gates",
+                    channelTitle: "Circuits",
+                  },
+                  contentDetails: { duration: "PT20M" },
+                },
+          ],
+        });
+      }
+      if (target.hostname === "generativelanguage.googleapis.com") {
+        const body = JSON.parse(options.body);
+        const text = body.generationConfig
+          ? JSON.stringify({
+              questions: [1, 2, 3].map((i) => ({
+                question: "Question " + i,
+                options: ["AND", "OR", "NOT", "NOR"],
+                answer: 0,
+                explanation: "Both inputs must be high.",
+              })),
+            })
+          : body.contents[0].parts[0].fileData
+            ? "Logic gates manipulate binary signals."
+            : "An AND gate requires two high inputs.";
+        return Response.json({
+          candidates: [{ content: { parts: [{ text }] } }],
+        });
+      }
+      return realFetch(url, options);
+    };
+    await page.setViewport({ width: 390, height: 844 });
+    await go("/guidance?tab=learn");
+    await page.waitForSelector(".roadmap-video img");
+    await page.locator(".roadmap-video").click();
+    await text("Plan study sessions");
+    await click("Back to videos", "a");
+    await click("Digital Electronics");
+    await text("Understanding logic gates");
+    await page.waitForSelector(".video-open");
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.locator(".video-open").click();
+    await click("Save lesson");
+    await text("Saved");
+    await click("Generate summary");
+    await text("Logic gates manipulate binary signals.");
+    await click("Ask mentor");
+    await page.type('[aria-label="Lesson question"]', "How does AND work?");
+    await click("Ask question");
+    await text("An AND gate requires two high inputs.");
+    await click("Quiz");
+    await click("Create quiz");
+    await text("Question 3");
+    for (let i = 0; i < 3; i++) await page.click('input[name="choice' + i + '"]');
+    await click("Check answers");
+    await text("Score · 3 / 3");
+    await click("Log time");
+    await field("Study minutes", "12");
+    await click("Add to calendar");
+    await text("12 minutes added");
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await click("Plan study sessions", "a");
+    await text("Return to linked video");
+    assert.equal(
+      await page.$eval(".tool-form textarea", (el) => el.value),
+      "Understanding logic gates",
+    );
+    await click("Add to my timetable");
+    await click("View scheduled tasks", "a");
+    await click("Watch lesson", "a");
+    await text("Understanding logic gates");
+    await go("/learning?view=saved");
+    await text("Understanding logic gates");
+    await click("Watch history");
+    await text("Resume 1:15");
+    console.log(
+      "Video discovery, playback progress, mentor, quiz, activity and planner passed",
+    );
+  } catch (error) {
+    console.error(
+      await page.evaluate(() => document.body.innerText.slice(-600)),
+      errors,
+    );
+    throw error;
+  } finally {
+    globalThis.fetch = realFetch;
+    process.env.YOUTUBE_API_KEY = process.env.GEMINI_API_KEY = "";
+    await page.setRequestInterception(false);
+    page.off("request", mockPlayer);
+    await page.setViewport({ width: 1440, height: 960 });
+  }
+  await go("/dashboard/resumes");
+  await click("Upload & analyze");
+  const resumeFile = await page.waitForSelector(".ats-file");
+  await resumeFile.uploadFile(path.resolve("server/tests/fixtures/two-column.pdf"));
+  await click("Analyze resume");
+  await page.waitForSelector("dialog.resume-progress[open]");
+  await page.$eval("dialog.resume-progress button", (el) => el.click());
+  await page.waitForSelector("dialog.resume-progress", {hidden:true});
+  assert.equal(await page.$(".ats-result"), null);
+  // Reproduce Vite's empty 500 response during an interrupted API connection.
+  const simulateProxyOutage = (req) =>
+    req.url().endsWith("/api/career/resume-analysis")
+      ? req.respond({status:500,contentType:"text/plain",body:""})
+      : req.continue();
+  await page.setRequestInterception(true);
+  page.on("request", simulateProxyOutage);
+  await click("Analyze resume");
+  await text("this browser calculated your score");
+  assert.equal(await page.$eval(".ats-ring strong", (el) => el.textContent), "85/100");
+  await page.setRequestInterception(false);
+  page.off("request", simulateProxyOutage);
+  await click("Analyze resume");
+  await text("Estimated ATS score");
+  assert.equal(await page.$(".resume-notice"), null);
+  assert.equal(await page.$eval(".ats-ring strong", (el) => el.textContent), "85/100");
+  await text("What to improve");
+  await writeFile(file, "Mira Rao\nmira@example.test\nProjects\nBuilt a React planner.");
+  await resumeFile.uploadFile(file);
+  await page.waitForSelector(".ats-result", { hidden: true });
+  await click("Analyze resume");
+  await text("Estimated ATS score");
+  await text("What to improve");
+  await field("Job keywords (optional)", "React, SQL");
+  await text("50% keyword coverage");
+  await text("Missing · sql");
+  await page.$eval(".gemini-review summary", (el) => el.click());
+  await page.waitForSelector(".gemini-review[open] textarea", { visible: true });
+  const preview = await page.$eval(".gemini-review textarea", (el) => el.value);
+  assert.match(preview, /React planner/);
+  assert.doesNotMatch(preview, /Mira Rao|mira@example/);
+  await field("Job description (optional)", "Build React apps with SQL.");
+  await click("Send to Gemini for review");
+  await text("Gemini review is unavailable");
+  await text("Estimated ATS score");
+  const { env } = await import("../server/src/config/env.js");
+  const previousFetch = globalThis.fetch;
+  try {
+    env.aiEnabled = true;
+    process.env.GEMINI_API_KEY = "browser-test";
+    globalThis.fetch = async (url, options) => {
+      assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\//);
+      const payload = JSON.parse(options.body);
+      const input = JSON.parse(payload.contents[0].parts[0].text);
+      assert.equal(input.resume, preview);
+      assert.equal(input.jobDescription, "Build React apps with SQL.");
+      const report = {
+        feedback: ["Describe how the planner works."],
+        rewrites: [{
+          original: "Built a React planner.",
+          suggested: "Developed a planner using React.",
+          reason: "Make the tool explicit.",
+        }],
+        grammar: [],
+        skillGaps: ["Practice SQL queries."],
+        careerSteps: ["Build a persistence layer."],
+        jobMatch: { summary: "Partial fit", matches: ["React"], gaps: ["SQL"] },
+      };
+      return Response.json({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(report) }] } }],
+      });
+    };
+    await click("Send to Gemini for review");
+    await text("Developed a planner using React.");
+    await text("Job description match");
+    await text("Build a persistence layer.");
+    await field("Job description (optional)", "Update the role");
+    assert.equal(await page.$(".review-results"), null);
+  } finally {
+    globalThis.fetch = previousFetch;
+    env.aiEnabled = false;
+    process.env.GEMINI_API_KEY = "";
+  }
+  await click("Edit and improve resume");
+  await text("Confirm and save resume");
+  assert.equal(await page.$eval('label:has(input[maxlength="160"]) input',el=>el.value),"student");
+  await click("Cancel");
   await click("New resume");
   await field("Resume title", "Engineering CV");
   await writeFile(
@@ -199,13 +429,35 @@ try {
     "Backend CV",
     "Saved title after reload",
   );
-  await click("Design");
+  await click("Customize template");
   await text("Body size (pt)");
   await click("Fit to one page");
   await text("fits on one page");
   await click("Export PDF");
   await text("PDF downloaded for revision");
   await go("/dashboard/jobs");
+  await text("Backend intern");
+  await text("Build projects using React and SQL.");
+  await page.waitForSelector(".fit-dial");
+  await text("Skills unlisted");
+  await text("No skill overlap");
+  await text("Fair match");
+  assert.equal((await page.$$(".opening")).length,4);
+  assert(await page.$eval(".job-resume select", el => parseFloat(getComputedStyle(el).paddingLeft) >= 27));
+  if (process.env.JOB_BOARD_PREVIEW) await page.screenshot({path:"docs/job-board.png"});
+  assert.equal(await page.$eval(".opening-grid", (el) => getComputedStyle(el).gridTemplateColumns.split(" ").length),2);
+  await page.type("#opening-query","unlisted-company");
+  await click("Search");
+  await text("No openings match these filters.");
+  await click("Clear filters");
+  await page.locator('.job-bookmark[aria-label="Save Backend intern"]').click();
+  await page.waitForSelector('.job-bookmark[aria-pressed="true"]');
+  await page.reload({waitUntil:"domcontentloaded"});
+  await click("Saved jobs");
+  await page.waitForSelector('.job-bookmark[aria-pressed="true"]');
+  await page.locator(".job-bookmark").click();
+  await text("No saved jobs yet");
+  await click("All jobs");
   await text("Backend intern");
   await page.locator(".job-card").click();
   await text("Missing evidence");
@@ -242,7 +494,7 @@ try {
   await click("Record completed exercise");
   await text("Add evidence in the resume editor");
   await go(new URL(editorUrl).pathname);
-  await click("Review");
+  await click("ATS score");
   await text("Add completed work");
   await select("Evidence", "0");
   await click("Add to projects");
@@ -293,6 +545,29 @@ try {
   );
   await text("Saved · revision 4");
   await page.setViewport({ width: 390, height: 844, isMobile: true });
+  await go("/dashboard/resumes");
+  await text("Saved resumes");
+  await page.waitForSelector(".resume-rating");
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), "Saved resumes fit on a phone");
+  await page.$eval(".resume-tabs button:nth-child(2)", (el) => el.click());
+  await text("Recent document tasks");
+  await click("View analysis");
+  await text("Estimated ATS score");
+  await field("Resume name", "From history");
+  await click("Save resume");
+  await text("Resume editor");
+  await click("Gemini overview");
+  await text("Developed a planner using React.");
+  await click("ATS score");
+  await text("Document readiness");
+  await go("/dashboard/resumes");
+  await text("From history");
+  await click("From history", "a");
+  await text("Resume editor");
+  await click("Gemini overview");
+  await text("Developed a planner using React.");
+  await click("Show preview");
+  await text("A4 preview");
   await go("/dashboard/jobs");
   await text("Backend intern");
   await page.locator(".job-card").click();
@@ -304,7 +579,9 @@ try {
     "Phone job detail must fit the viewport",
   );
   await click("Close opening");
-  await text("Filter openings");
+  await text("Backend intern");
+  if (process.env.JOB_BOARD_PREVIEW) await page.screenshot({path:"docs/job-board-mobile.png"});
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), "Mobile job cards must fit");
   await go("/classroom");
   await text("Mission control");
   for (const role of ["teacher", "admin"]) {
@@ -321,7 +598,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Browser checks passed: guest check, sign-in, import review, autosave/reopen, A4 export, 50% fit, tailored copy, completed SQL exercise, 100% fit after adding evidence, versioned profile audit, keyboard section ordering, phone detail and role isolation.",
+    "Browser checks passed for sign-in, cancellation, upload analysis, job matching, import review, autosave, export, tailored copies, profile audit, section ordering, mobile history, saving and reopening Gemini feedback, and role isolation.",
   );
 } finally {
   await browser?.close();

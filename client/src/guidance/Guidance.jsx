@@ -1,3 +1,4 @@
+import "../workspace/videos.css";
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -370,7 +371,33 @@ function Resources({ plan }) {
               <span className="guide-kicker">
                 <PlayCircle size={17} /> YOUTUBE COURSE OR LECTURE
               </span>
-              <h3>{r.resource.title}</h3>
+              <Link
+                className="roadmap-video"
+                to={
+                  "/learning?watch=" +
+                  new URL(r.resource.url).searchParams.get("v")
+                }
+              >
+                <img
+                  loading="lazy"
+                  alt=""
+                  src={
+                    "https://i.ytimg.com/vi/" +
+                    new URL(r.resource.url).searchParams.get("v") +
+                    "/hqdefault.jpg"
+                  }
+                />
+                <span>
+                  <PlayCircle size={18} /> Study in library
+                </span>
+                <h3>{r.resource.title}</h3>
+              </Link>
+              <Link
+                className="guide-link"
+                to={"/learning?q=" + encodeURIComponent(r.title)}
+              >
+                More videos on {r.title} <ArrowRight size={16} />
+              </Link>
               <small>{r.resource.provider}</small>
               <p>{r.resource.note}</p>
               <a

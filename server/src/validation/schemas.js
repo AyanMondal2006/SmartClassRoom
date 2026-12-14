@@ -186,7 +186,14 @@ export const announcement = z
     (v) => v.scope !== "global" || !v.course,
     "Global announcements cannot have a course",
   );
-export const ai = z.object({ course: z.union([id,z.literal("")]).default(""), threadId:id.optional(), question: str(4000), style:z.enum(["Auto","Brief","Step by step","Quiz me"]).default("Auto") }).strict();
+export const ai = z
+  .object({
+    course: z.union([id, z.literal("")]).default(""),
+    threadId: id.optional(),
+    question: str(4000),
+    style: z.enum(["Auto", "Brief", "Step by step", "Quiz me"]).default("Auto"),
+  })
+  .strict();
 export const qr = z.object({ token: z.string().min(20).max(2000) }).strict();
 export const studyLog = z
   .object({

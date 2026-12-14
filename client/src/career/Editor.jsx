@@ -21,7 +21,6 @@ import {
   templates,
   densities,
   preset,
-  readiness,
   newSection,
   newEntry,
   newBullet,
@@ -33,6 +32,9 @@ import {
   exportRevision,
   useRetryablePost,
 } from "./common";
+import { ScoreReport } from "./ResumeAnalysis";
+import GeminiReview from "./GeminiReview";
+import { FilePenLine, Palette, Gauge, Sparkles } from "lucide-react";
 import ResumeFields from "./ResumeFields";
 import { useResumeDraft } from "./useResumeDraft";
 const px = 96 / 25.4;
@@ -164,13 +166,23 @@ async function measureFit(doc) {
     frame.remove();
   }
 }
-function EditForm({ initial }) {
+function EditForm({ initial, gemini }) {
   const { user } = useAuth(),
     s = useResumeDraft(initial, user._id),
     action = useAction(),
     navigate = useNavigate(),
     [params] = useSearchParams();
-  const [mode, setMode] = useState("Content"),
+  const [mode, setMode] = useState(
+      params.get("view") === "gemini"
+        ? "Gemini"
+        : params.get("view") === "ats"
+          ? "Review"
+          : "Content",
+    ),
+    [overview, setOverview] = useState({
+      review: gemini,
+      content: JSON.stringify(initial.content),
+    }),
     [mobilePreview, setMobilePreview] = useState(false),
     [undo, setUndo] = useState(null),
     [notice, show] = useState(""),
@@ -193,12 +205,14 @@ function EditForm({ initial }) {
     );
   const d = s.draft,
     layout = d.layout;
+  const source = [visibleText(d.content), d.content.unassigned]
+    .filter(Boolean)
+    .join("\n");
   const post = useRetryablePost();
   function update(patch) {
     setUndo(d);
     s.change({ ...d, ...patch });
   }
-  const score = readiness(d.content, guide.data?.profile?.targetRole);
   async function improve(b) {
     await action.run(async () => {
       const rev = await s.flush();
@@ -409,20 +423,54 @@ function EditForm({ initial }) {
           )}
         </Resource>
       )}
-      <div className={"career-editor " + (mobilePreview ? "preview-only" : "")}>
+      <div
+        className={
+          "career-editor resume-workbench " +
+          (mobilePreview ? "preview-only" : "")
+        }
+      >
+        <nav className="resume-tabs resume-modes" aria-label="Editor modes">
+          {[
+            ["Content", "Edit content", FilePenLine],
+            ["Design", "Customize template", Palette],
+            ["Review", "ATS score", Gauge],
+            ["Gemini", "Gemini overview", Sparkles],
+          ].map(([m, label, Icon]) => (
+            <button
+              aria-pressed={!mobilePreview && mode === m}
+              key={m}
+              onClick={() => {
+                setMode(m);
+                setMobilePreview(false);
+              }}
+            >
+              <Icon size={20} />
+              {label}
+            </button>
+          ))}
+        </nav>
         <div className="career-edit-controls">
-          <nav className="guide-tabs" aria-label="Editor modes">
-            {["Content", "Design", "Review"].map((m) => (
-              <button
-                className={mode === m ? "active" : ""}
-                aria-pressed={mode === m}
-                key={m}
-                onClick={() => setMode(m)}
-              >
-                {m}
-              </button>
-            ))}
-          </nav>
+          <div hidden={mode !== "Gemini"} className="ats-report">
+            <GeminiReview
+              key={source}
+              source={source}
+              personal={d.content.personal}
+              expanded
+              destination={
+                s.status === "Saved"
+                  ? { resumeId: initial._id, revision: s.rev }
+                  : undefined
+              }
+              saved={
+                overview.content === JSON.stringify(d.content)
+                  ? overview.review
+                  : null
+              }
+              onReview={(review) =>
+                setOverview({ review, content: JSON.stringify(d.content) })
+              }
+            />
+          </div>
           {mode === "Content" ? (
             <ResumeFields
               content={d.content}
@@ -504,33 +552,22 @@ function EditForm({ initial }) {
                 ))}
               </div>
             </Panel>
-          ) : (
+          ) : mode === "Review" ? (
             <>
-              <Panel
-                title="Document readiness"
-                subtitle={
-                  "Rubric " +
-                  score.rubric +
-                  " · " +
-                  score.possible +
-                  " available points"
-                }
-              >
-                <strong>{score.score}%</strong>
-                {score.checks.map((c, i) => (
-                  <p key={i}>
-                    {c.passed === null
-                      ? "Unassessed"
-                      : c.passed
-                        ? "Passed"
-                        : "Review"}{" "}
-                    · {c.category}
-                    {!c.passed ? " — " + c.tip : ""}
-                  </p>
-                ))}
-                {score.issues.map((issue) => (
-                  <p key={issue.id}>{issue.message}</p>
-                ))}
+              <Panel title="Document readiness">
+                <ScoreReport
+                  content={d.content}
+                  gemini={false}
+                  targetRole={guide.data?.profile?.targetRole}
+                />
+                <ButtonRow>
+                  <button onClick={() => setMode("Content")}>
+                    Improve content
+                  </button>
+                  <button onClick={() => setMode("Gemini")}>
+                    Compare with a job description
+                  </button>
+                </ButtonRow>
               </Panel>
               {proposal && (
                 <Panel title="Review wording">
@@ -643,7 +680,7 @@ function EditForm({ initial }) {
                 </Panel>
               )}
             </>
-          )}
+          ) : null}
         </div>
         <div className="career-preview-pane">
           <Preview doc={d} />
@@ -659,7 +696,7 @@ export default function Editor() {
     <Resource resource={r}>
       {(data) =>
         data.resume._id === resumeId ? (
-          <EditForm key={resumeId} initial={data.resume} />
+          <EditForm key={resumeId} initial={data.resume} gemini={data.gemini} />
         ) : null
       }
     </Resource>

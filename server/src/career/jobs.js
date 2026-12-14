@@ -59,6 +59,10 @@ const filters = z.object({
   q: z.string().max(100).default(""),
   location: z.string().max(100).default(""),
   experience: z.enum(["Internship", "Entry level", "Senior"]).optional(),
+  type: z
+    .enum(["job", "internship", "Full-time", "Part-time", "Contract"])
+    .optional(),
+  saved: z.literal("true").optional(),
   mode: z.enum(["Remote", "Hybrid", "On-site"]).optional(),
   days: z.coerce
     .number()
@@ -87,11 +91,30 @@ jobRoutes.get(
       400,
       "Choose a currency and pay period for salary ranking.",
     );
+    const bookmarks = await Application.distinct("job", {
+      owner,
+      $or: [{ bookmarked: true }, { status: "Saved" }],
+    });
+    const savedIds = new Set(bookmarks.map(String));
     const query = {
       active: true,
       duplicateOf: null,
       kind: { $in: ["job", "internship"] },
     };
+    if (f.saved) {
+      query._id = { $in: bookmarks };
+      delete query.active;
+      delete query.duplicateOf;
+    }
+    if (f.type === "job" || f.type === "internship") query.kind = f.type;
+    else if (f.type) {
+      const pattern = {
+        "Full-time": /\bfull[-_ ]?time\b/i,
+        "Part-time": /\bpart[-_ ]?time\b/i,
+        Contract: /\bcontract(?:or)?\b/i,
+      }[f.type];
+      query.$and = [{ $or: [{ employmentType: pattern }, { title: pattern }] }];
+    }
     if (f.q)
       query.$or = ["title", "publisher", "skills", "description"].map((k) => ({
         [k]: new RegExp(literalSearch(f.q), "i"),
@@ -151,6 +174,12 @@ jobRoutes.get(
       rows.push({
         item: {
           ...item,
+          bookmarked: savedIds.has(id),
+          preview: description
+            ?.slice(0, 400)
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 240),
           contentHash: j.contentHash || jobHash(j),
           fit: doc && { score, tier: fitTier(score), revision: doc.revision },
         },
@@ -271,13 +300,16 @@ jobRoutes.get(
 jobRoutes.put(
   "/jobs/:id/application",
   validate(
-    z.strictObject({
-      status: z.enum(statuses),
-      notes: z.string().max(1500).optional(),
-      resumeId: objectId.optional(),
-      revision: revision.optional(),
-      jobHash: z.string().length(64).optional(),
-    }),
+    z.union([
+      z.strictObject({ bookmarked: z.boolean() }),
+      z.strictObject({
+        status: z.enum(statuses),
+        notes: z.string().max(1500).optional(),
+        resumeId: objectId.optional(),
+        revision: revision.optional(),
+        jobHash: z.string().length(64).optional(),
+      }),
+    ]),
   ),
   a(async (req, res) => {
     const owner = req.user._id,
@@ -303,6 +335,7 @@ jobRoutes.put(
         409,
         "The job has changed. Review the new description.",
       );
+      if (b.bookmarked === false && !app) return null;
       if (!app)
         app = new Application({
           owner,
@@ -311,7 +344,19 @@ jobRoutes.put(
           status: "Not applied",
           history: [],
         });
-      if (b.status === "Applied" && !app.appliedVersion) {
+      // Bookmarks and application progress can coexist. Keep the existing
+      // Saved tracker state in sync without undoing a submitted application.
+      let status = b.status;
+      if (b.bookmarked !== undefined) {
+        app.bookmarked = b.bookmarked;
+        if (b.bookmarked && app.status === "Not applied") status = "Saved";
+        else if (!b.bookmarked && app.status === "Saved")
+          status = "Not applied";
+        else return app.save({ session });
+      } else if (status === "Saved" || app.status === "Saved") {
+        app.bookmarked = status !== "Not applied";
+      }
+      if (status === "Applied" && !app.appliedVersion) {
         assert(
           b.resumeId && b.revision,
           400,
@@ -324,9 +369,9 @@ jobRoutes.put(
         if (!b.jobHash || b.jobHash === posting.contentHash)
           app.posting = posting;
       }
-      if (app.status !== b.status)
-        app.history.push({ from: app.status, to: b.status, at: new Date() });
-      app.status = b.status;
+      if (app.status !== status)
+        app.history.push({ from: app.status, to: status, at: new Date() });
+      app.status = status;
       if (b.notes !== undefined) app.notes = b.notes;
       return app.save({ session });
     });

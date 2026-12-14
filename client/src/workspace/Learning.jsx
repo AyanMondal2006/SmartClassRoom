@@ -4,42 +4,8 @@ import { Button, DataState, Empty, Panel, PageHeader } from "../components/ui";
 import { api, useApi } from "../lib/api";
 import { useUI } from "../context/UI";
 import { entries, External, localDay, useTabs, useAction } from "./common";
-import { channelFor, channelLink } from "./resources";
+import VideoLibrary from "./VideoLibrary";
 import LearningPlans from "../career/LearningPlans";
-function Channels({ guide }) {
-  const videos = useApi("/workspace/videos");
-  return (
-    <DataState resource={videos}>
-      <div className="track-grid">
-        {guide.plan.roadmaps.map((r) => (
-          <Panel
-            key={r.id}
-            title={r.title}
-            subtitle="Courses ranked by relevance and available engagement data"
-          >
-            {(videos.data?.groups[r.id] || []).map((v, i) => (
-              <article className="workspace-row" key={v.url}>
-                <div>
-                  <small>
-                    {i + 1} · {v.reason}
-                  </small>
-                  <External href={v.url}>{v.title}</External>
-                  <p>{v.provider}</p>
-                </div>
-              </article>
-            ))}
-            <h3>Explore by skill</h3>
-            {r.skills.map((s) => (
-              <External key={s} href={channelLink(s)}>
-                {s} · {channelFor(s)}
-              </External>
-            ))}
-          </Panel>
-        ))}
-      </div>
-    </DataState>
-  );
-}
 function Courses() {
   const courses = useApi(entries("course")),
     action = useAction(),
@@ -244,7 +210,7 @@ export default function Learning() {
   const guide = useApi("/guidance"),
     coding = useApi(entries("coding")),
     [tab, nav] = useTabs({
-      channels: "Courses & channels",
+      channels: "Video library",
       career: "Skill projects",
       tracker: "Course tracker",
       coding: "Coding profiles",
@@ -253,14 +219,14 @@ export default function Learning() {
     <div className="guide-page">
       <PageHeader
         eyebrow="LEARNING LIBRARY"
-        title="Keep learning"
-        description="Find lessons for your interests and keep track of the courses you start."
+        title="Learning library"
+        description="Explore YouTube lectures, review with your mentor and track your study time."
       />
       {nav}
       <DataState resource={guide}>
         {guide.data &&
           (tab === "channels" ? (
-            <Channels guide={guide.data} />
+            <VideoLibrary guide={guide.data} />
           ) : tab === "career" ? <LearningPlans profile={guide.data.profile}/> : tab === "tracker" ? (
             <Courses />
           ) : (

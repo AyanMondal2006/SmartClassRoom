@@ -272,8 +272,9 @@ export async function activity(req, res) {
         e.data?.status === "Completed" &&
         e.data?.due
       ) {
-        if (!noteYear(e.data.due)) continue;
-        const day = getDay(e.data.due);
+        const completed=campusToday(e.completedAt || e.updatedAt || e.createdAt);
+        if (!noteYear(completed)) continue;
+        const day = getDay(completed);
         const mins = Number(e.data.minutes) || 0;
         day.tasksCompleted += 1;
         day.studyMinutes += mins;
@@ -370,7 +371,7 @@ export async function activity(req, res) {
   for (const [d, info] of days.entries()) {
     info.attendance.status = attendanceDayStatus(info.attendance);
     totalStudyMinutes += info.studyMinutes;
-    if (info.studyMinutes > 0) activeStudyDays += 1;
+    if (info.studyMinutes > 0 || info.checkpoints > 0) activeStudyDays += 1;
     presentCount += info.attendance.present;
     lateCount += info.attendance.late;
     absentCount += info.attendance.absent;

@@ -1,5 +1,5 @@
 import { User } from "./User.js";
-import { Entry, CommunityPost } from "../workspace/models.js";
+import { Entry, CommunityPost, VideoCache } from "../workspace/models.js";
 import * as careerModels from "../career/models.js";
 import { StudentProfile } from "./StudentProfile.js";
 import { TeacherProfile } from "./TeacherProfile.js";
@@ -52,6 +52,7 @@ export {
 };
 export const models = {
   ...careerModels,
+  VideoCache,
   Entry,
   CommunityPost,
   User,
